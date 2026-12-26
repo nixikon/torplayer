@@ -169,8 +169,8 @@ powershell -ExecutionPolicy Bypass -File scripts\release.ps1 -Version 0.0.2 -Not
 2. `npm run check` — сверка версий, ESLint, тесты helper и desktop;
 3. `npm run desktop:dist` — собирает `desktop/dist/torplayer.exe`;
 4. `scripts/make-latest.cjs` — считает SHA-256 и размер exe, пишет `desktop/dist/latest.json`;
-5. `gh release create vX.Y.Z desktop/dist/torplayer.exe desktop/dist/latest.json --title "TorPlayer X.Y.Z" --notes-file … --latest`;
-6. коммит «Release vX.Y.Z», аннотированный тег `vX.Y.Z`, `git push` ветки и тега.
+5. коммит «Release vX.Y.Z» (если есть изменения), аннотированный тег `vX.Y.Z`, `git push` ветки и тега;
+6. `gh release create vX.Y.Z desktop/dist/torplayer.exe desktop/dist/latest.json --title "TorPlayer X.Y.Z" --notes-file … --latest --verify-tag`.
 
 В релизе всегда два ассета: `torplayer.exe` и `latest.json`:
 

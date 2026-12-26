@@ -59,6 +59,11 @@ if ($existingTag) {
   Write-Host "Тег $Tag уже существует локально." -ForegroundColor Red
   exit 1
 }
+$remoteTag = & git ls-remote --tags origin "refs/tags/$Tag" 2>$null
+if ($remoteTag) {
+  Write-Host "Тег $Tag уже существует на origin." -ForegroundColor Red
+  exit 1
+}
 
 if ($NotesFile) {
   if (-not (Test-Path $NotesFile)) {
@@ -99,17 +104,9 @@ if (-not (Test-Path $latest)) {
   exit 1
 }
 
-# ---------------------------------------------------------------- GitHub release
-Write-Host ""
-Write-Host "==> GitHub release $Tag ($Repo)" -ForegroundColor Cyan
-$global:LASTEXITCODE = 0
-& gh release create $Tag $exe $latest --repo $Repo --title "TorPlayer $Version" --notes-file $notesTmp --latest
-if ($LASTEXITCODE -ne 0) {
-  Write-Host "gh release create завершился с кодом $LASTEXITCODE" -ForegroundColor Red
-  exit 1
-}
-
 # ---------------------------------------------------------------- git commit / tag / push
+# The tag is created and pushed BEFORE gh release create: gh attaches the
+# release to the existing tag instead of creating its own tag on origin.
 Write-Host ""
 Write-Host "==> git commit / tag / push" -ForegroundColor Cyan
 & git add -A
@@ -141,6 +138,16 @@ if (-not $NoPush) {
   }
 } else {
   Write-Host "git push пропущен (-NoPush)"
+}
+
+# ---------------------------------------------------------------- GitHub release
+Write-Host ""
+Write-Host "==> GitHub release $Tag ($Repo)" -ForegroundColor Cyan
+$global:LASTEXITCODE = 0
+& gh release create $Tag $exe $latest --repo $Repo --title "TorPlayer $Version" --notes-file $notesTmp --latest --verify-tag
+if ($LASTEXITCODE -ne 0) {
+  Write-Host "gh release create завершился с кодом $LASTEXITCODE" -ForegroundColor Red
+  exit 1
 }
 
 Write-Host ""

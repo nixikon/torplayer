@@ -1,0 +1,547 @@
+:root {
+  color-scheme: dark;
+  --bg: #0b0d12;
+  --panel: #121620;
+  --panel-2: #171c28;
+  --line: #252c3b;
+  --text: #eef1f7;
+  --muted: #8e98ad;
+  --accent: #7c5cff;
+  --accent-soft: #40318f;
+  --danger: #d44c5c;
+  --ok: #42c69a;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.45 "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+button, select, input { font: inherit; }
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 560px;
+  background: var(--bg);
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 16px;
+  background: linear-gradient(180deg, #121620, #0e1118);
+  border-bottom: 1px solid var(--line);
+  transition: opacity .22s ease, transform .22s ease;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  letter-spacing: .02em;
+  white-space: nowrap;
+}
+
+.brand-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.mode-badge {
+  flex: 0 0 auto;
+  padding: 2px 9px;
+  border: 1px solid #473a84;
+  border-radius: 99px;
+  background: #211a3d;
+  color: #c9bfff;
+  font-size: 11px;
+  letter-spacing: .03em;
+}
+.mode-badge[hidden] { display: none; }
+.mode-badge.remux { border-color: #5b426d; background: #281a2d; color: #f0c7ff; }
+
+.topstats {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 240px;
+  display: grid;
+  place-items: center;
+  background: #050609;
+  overflow: hidden;
+}
+
+/*
+ * Do not leave the video as an in-flow grid item: its intrinsic aspect
+ * ratio can make it taller than the stage, and overflow:hidden then crops the
+ * bottom of the frame. Absolute positioning removes that min-content
+ * contribution, so object-fit:contain always sees the real stage size.
+ */
+video {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  background: #050609;
+  object-fit: contain;
+  object-position: center;
+  display: block;
+}
+
+.subtitle-overlay {
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  bottom: 8%;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  text-align: center;
+}
+
+.subtitle-overlay span {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, .58);
+  color: #fff;
+  font-size: clamp(16px, 2.1vw, 28px);
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: pre-line;
+  text-shadow: 0 1px 3px #000;
+}
+
+.subtitle-overlay:empty,
+.subtitle-overlay span:empty { display: none; }
+
+.osd {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 5;
+  transform: translate(-50%, -50%);
+  padding: 10px 18px;
+  border: 1px solid rgba(124, 92, 255, .45);
+  border-radius: 12px;
+  background: rgba(8, 10, 16, .78);
+  color: #f3f0ff;
+  font-size: 18px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  backdrop-filter: blur(5px);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, .45);
+}
+.osd[hidden] { display: none; }
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  background: rgba(5, 6, 9, .72);
+  backdrop-filter: blur(2px);
+  text-align: center;
+}
+
+.overlay[hidden] { display: none; }
+.overlay-text { font-size: 18px; font-weight: 600; }
+.overlay-sub { max-width: 640px; color: var(--muted); }
+
+.spinner {
+  width: 34px;
+  height: 34px;
+  border: 3px solid #2d3445;
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin .8s linear infinite;
+}
+.spinner[hidden] { display: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.bottom {
+  padding: 10px 16px 12px;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  transition: opacity .22s ease, transform .22s ease;
+}
+
+/*
+ * Fullscreen "cinema" mode: after three seconds without mouse movement the
+ * browser chrome and our controls fade away. Any pointer/key activity brings
+ * them back (player.js resets the timer).
+ */
+.app.ui-hidden {
+  cursor: none;
+}
+
+.app.ui-hidden .topbar {
+  opacity: 0;
+  transform: translateY(-8px);
+  pointer-events: none;
+}
+
+.app.ui-hidden .bottom {
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+}
+
+.app.ui-hidden .stage,
+.app.ui-hidden video {
+  cursor: none;
+}
+
+.timeline-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.time {
+  min-width: 48px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.timeline-wrap {
+  position: relative;
+  flex: 1;
+  height: 18px;
+}
+
+.timeline-track,
+.timeline-played {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 7px;
+  height: 4px;
+  border-radius: 99px;
+  background: #232a39;
+}
+
+.timeline-played {
+  right: auto;
+  width: 0;
+  background: linear-gradient(90deg, var(--accent-soft), var(--accent));
+}
+
+.timeline-buffered {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 7px;
+  height: 4px;
+  border-radius: 99px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.timeline-buffered .buffer-seg {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  min-width: 1px;
+  background: #58627d;
+  border-radius: 99px;
+}
+
+#seekBar {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+}
+
+#seekBar::-webkit-slider-runnable-track {
+  height: 18px;
+  background: transparent;
+}
+
+#seekBar::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  border: 2px solid #e9e4ff;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px rgba(124, 92, 255, .22);
+  -webkit-appearance: none;
+}
+
+#seekBar:focus { outline: none; }
+
+.controls-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 9px;
+  flex-wrap: wrap;
+}
+
+.icon-btn {
+  min-width: 38px;
+  height: 34px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.icon-btn.play {
+  min-width: 44px;
+  border-color: #4a3a91;
+  background: #241d44;
+  color: #e4ddff;
+  font-size: 16px;
+}
+
+.icon-btn:hover { border-color: #3b4560; background: #1c2230; }
+.icon-btn.play:hover { border-color: var(--accent); background: #2d2354; }
+button:disabled { opacity: .5; cursor: default; }
+
+.volume-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 4px;
+}
+
+#volumeBar {
+  width: 92px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.select-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.select-field > span {
+  color: var(--muted);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .07em;
+}
+
+select {
+  max-width: 260px;
+  min-width: 120px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text);
+  outline: none;
+  text-overflow: ellipsis;
+}
+
+select:focus { border-color: var(--accent); }
+select:disabled { opacity: .55; }
+
+#audioSelect { min-width: 150px; max-width: 220px; }
+#subSelect { min-width: 130px; max-width: 190px; }
+#fileSelect { min-width: 160px; max-width: 280px; }
+#rateSelect { min-width: 74px; max-width: 92px; }
+
+.controls-row > button {
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel-2);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.controls-row > button:hover { border-color: #3b4560; background: #1c2230; }
+.controls-row > button.danger { border-color: #59303a; color: #ffb3bb; }
+.controls-row > button.danger:hover { background: #2a171c; }
+
+.spacer { flex: 1; min-width: 4px; }
+
+.buffer-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 7px;
+  color: #6f7a90;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.buffer-line b { color: var(--muted); font-weight: 500; }
+
+.stats-panel {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 9px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: #0e121a;
+}
+.stats-panel[hidden] { display: none; }
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: #141a25;
+}
+.stat.wide { grid-column: span 2; }
+.stat span { color: var(--muted); font-size: 11px; }
+.stat b {
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.message {
+  margin-top: 9px;
+  padding: 9px 11px;
+  border: 1px solid #5a3a2c;
+  border-radius: 9px;
+  background: #241813;
+  color: #ffc7a8;
+  white-space: pre-wrap;
+}
+.message[hidden] { display: none; }
+
+.retry-btn {
+  height: 34px;
+  margin-top: 8px;
+  padding: 0 14px;
+  border: 1px solid #4a3a91;
+  border-radius: 9px;
+  background: #241d44;
+  color: #d9d1ff;
+  cursor: pointer;
+}
+.retry-btn:hover { border-color: var(--accent); background: #2d2354; }
+.retry-btn[hidden] { display: none; }
+
+.hint {
+  margin-top: 7px;
+  color: #6f7a90;
+  font-size: 11.5px;
+}
+
+.app:fullscreen {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  min-height: 0;
+  background: #000;
+}
+
+.app:fullscreen .stage { min-height: 0; }
+
+/*
+ * In fullscreen the controls float over the video instead of shrinking it.
+ * Hiding them therefore gives a true edge-to-edge picture.
+ */
+.app:fullscreen .topbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  background: linear-gradient(180deg, rgba(12, 15, 22, .92), rgba(12, 15, 22, .55));
+}
+
+.app:fullscreen .bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  padding-bottom: 14px;
+  background: linear-gradient(0deg, rgba(9, 11, 17, .95), rgba(9, 11, 17, .62));
+}
+
+.app:fullscreen .subtitle-overlay { bottom: 18%; }
+
+@media (max-width: 900px) {
+  .stats-panel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stat.wide { grid-column: span 2; }
+  .title { display: none; }
+  .topstats { margin-left: auto; }
+  .mode-badge { order: -1; }
+}
+
+@media (max-width: 700px) {
+  .time { min-width: 40px; font-size: 11px; }
+  .volume-group { order: 5; }
+  .select-field { flex: 1 1 150px; }
+  select { width: 100%; max-width: none; min-width: 0; }
+  .controls-row > button { flex: 0 0 auto; }
+  .spacer { display: none; }
+  .buffer-line { flex-direction: column; gap: 2px; }
+}

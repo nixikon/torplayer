@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TorPlayer helper</title>
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #0b0d12;
+      color: #eef1f7;
+      font: 15px/1.5 "Segoe UI", system-ui, sans-serif;
+    }
+    .card {
+      width: min(680px, calc(100% - 32px));
+      padding: 28px;
+      border: 1px solid #252c3b;
+      border-radius: 18px;
+      background: linear-gradient(180deg, #121620, #0e1118);
+      box-shadow: 0 24px 80px rgba(0, 0, 0, .35);
+    }
+    .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; }
+    .mark {
+      display: inline-grid; place-items: center; width: 30px; height: 30px;
+      border-radius: 9px; background: #7c5cff; color: white; font-size: 13px;
+    }
+    h1 { margin: 20px 0 6px; font-size: 22px; }
+    p { margin: 8px 0; color: #a7b0c2; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 18px 0; }
+    .item { padding: 12px 14px; border: 1px solid #252c3b; border-radius: 11px; background: #141a25; }
+    .item span { display: block; color: #7f8aa1; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+    .item b { display: block; margin-top: 3px; font-weight: 600; }
+    a { color: #a996ff; }
+    code { padding: 2px 6px; border-radius: 6px; background: #232a39; color: #d9d4ff; }
+    .note { margin-top: 18px; padding: 12px 14px; border-radius: 10px; background: #171d29; color: #8e98ad; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="logo"><span class="mark">▶</span> TorPlayer helper</div>
+    <h1>Локальный потоковый сервер работает</h1>
+    <p>Он принимает magnet-ссылки от расширения и отдаёт видео в RAM-буфер. Медиафайлы на диск не сохраняются.</p>
+
+    <div class="grid">
+      <div class="item"><span>Версия</span><b>{{VERSION}}</b></div>
+      <div class="item"><span>Лимит буфера</span><b>{{BUFFER}} · {{BUFFER_MODE}}</b></div>
+      <div class="item" style="grid-column: span 2"><span>Активная сессия</span><b>{{ACTIVE}}</b></div>
+    </div>
+
+    {{LINK}}
+
+    <div class="note">
+      Откройте страницу трекера и нажмите <b>▶ Смотреть</b> рядом с magnet-ссылкой.
+      Если кнопки нет, используйте popup расширения TorPlayer или контекстное меню ссылки.
+      Плеер можно открыть только из расширения или по ссылке выше.
+    </div>
+
+    <p style="margin-top:18px">Проверка API: <code>/api/health</code></p>
+  </main>
+</body>
+</html>

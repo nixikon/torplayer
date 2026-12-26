@@ -1,0 +1,26 @@
+{
+  "name": "torplayer-helper",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "TorPlayer helper: WebTorrent, RAM buffer, remux/MSE and the local player page",
+  "scripts": {
+    "start": "node src/index.js",
+    "spike": "node test/ring-spike.js",
+    "e2e": "node test/e2e-local.js",
+    "test": "node test/trackers.js && node test/buffer-budget.js && node --test test/unit.test.js && node test/ring-spike.js",
+    "test:unit": "node --test test/unit.test.js",
+    "test:buffer": "node test/buffer-budget.js",
+    "test:trackers": "node test/trackers.js",
+    "test:remux": "node test/remux-tools.js"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "iconv-lite": "^0.7.3",
+    "parse-torrent": "^11.0.24",
+    "webtorrent": "3.0.21",
+    "ws": "^8.23.0"
+  }
+}

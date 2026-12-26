@@ -1,0 +1,397 @@
+'use strict'
+
+function cleanTitle (name) {
+  const text = String(name || '').trim()
+  if (!text || text === 'magnet' || text === 'download.torrent') return ''
+  return text.slice(0, 300)
+}
+
+function pickTitle (session, fallback) {
+  return cleanTitle(session?.name) || cleanTitle(fallback) || 'TorPlayer'
+}
+
+/**
+ * Playback state machine shared by single playback and the playlist.
+ *
+ * The helper has exactly one active session: creating a session for the next
+ * playlist item stops the previous one and frees its RAM buffer. This class
+ * keeps the playlist item statuses, the "next item" decision and window
+ * hand-offs in sync with that single session.
+ */
+class PlaybackController {
+  constructor ({ helper, playlist, windows, onChange = () => {}, onSave = () => {}, log = console }) {
+    this.helper = helper
+    this.playlist = playlist
+    this.windows = windows
+    this.onChange = onChange
+    this.onSave = onSave
+    this.log = log
+    this.mode = null // 'single' | 'playlist' | null
+    this.sessionId = null
+    this.currentItemId = null
+    this.singleTitle = ''
+    this.transitioning = 0
+  }
+
+  get playing () {
+    return this.mode !== null
+  }
+
+  _emit () {
+    try { this.onChange() } catch {}
+  }
+
+  _save () {
+    try { this.onSave() } catch {}
+  }
+
+  playlistView () {
+    const activeIndex = this.currentItemId ? this.playlist.indexOf(this.currentItemId) : -1
+    return {
+      items: this.playlist.items.map((item, index) => ({
+        id: item.id,
+        kind: item.kind,
+        name: item.name,
+        status: item.status,
+        error: item.error || '',
+        index
+      })),
+      autoNext: this.playlist.autoNext,
+      autoSkip: this.playlist.autoSkip,
+      delaySec: this.playlist.delaySec,
+      mode: this.mode || 'idle',
+      activeId: this.currentItemId,
+      activeIndex,
+      nextIndex: activeIndex >= 0 && activeIndex + 1 < this.playlist.items.length ? activeIndex + 1 : -1,
+      total: this.playlist.length
+    }
+  }
+
+  async _createSession (item) {
+    const payload = item.kind === 'magnet'
+      ? { magnet: item.magnet }
+      : { torrentBase64: item.torrentBase64, name: item.name }
+    const data = await this.helper.api('/api/sessions', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    })
+    const session = data?.session
+    const playerUrl = data?.playerUrl || session?.playerUrl
+    if (!session?.id || !playerUrl) throw new Error('Helper не вернул данные сессии')
+    return { session, playerUrl }
+  }
+
+  _deleteSessionQuietly (sessionId = this.sessionId) {
+    if (!sessionId) return
+    this.helper.api(`/api/sessions/${sessionId}`, { method: 'DELETE' }, {
+      retry: false,
+      ensure: false,
+      timeout: 3000
+    }).catch(() => {})
+  }
+
+  /** Plays a single magnet/.torrent. The playlist itself stays untouched. */
+  async playSingle (source) {
+    this.transitioning++
+    try {
+      this.playlist.resetPlaying()
+      // The helper stops its previous session even when the new source is
+      // rejected, so the old playback state must be dropped before the call.
+      this.mode = null
+      this.sessionId = null
+      this.currentItemId = null
+      let created
+      try {
+        created = await this._createSession(source)
+      } catch (err) {
+        this._emit()
+        throw err
+      }
+      this.mode = 'single'
+      this.sessionId = created.session.id
+      this.currentItemId = null
+      this.singleTitle = pickTitle(created.session, source.name)
+      this.windows.openPlayer(created.playerUrl, { title: this.singleTitle })
+      this._emit()
+      return { ok: true, session: created.session }
+    } finally {
+      this.transitioning--
+    }
+  }
+
+  async playItemAt (index) {
+    const item = this.playlist.at(index)
+    if (!item) throw new Error('Элемент плейлиста не найден')
+    this.transitioning++
+    try {
+      this.playlist.resetPlaying()
+      item.status = 'playing'
+      item.error = ''
+      this.mode = 'playlist'
+      this.currentItemId = item.id
+      this.singleTitle = ''
+      this.sessionId = null
+      let created
+      try {
+        created = await this._createSession(item)
+      } catch (err) {
+        item.status = 'error'
+        item.error = err.message || String(err)
+        this._emit()
+        this._save()
+        throw err
+      }
+      this.sessionId = created.session.id
+      const title = pickTitle(created.session, item.name)
+      this.windows.openPlayer(created.playerUrl, { title })
+      this._emit()
+      this._save()
+      return { ok: true, index, itemId: item.id, sessionId: created.session.id, title }
+    } finally {
+      this.transitioning--
+    }
+  }
+
+  /**
+   * Try to start the playlist item at `startIndex`; when autoSkip is enabled,
+   * failed items are skipped until one starts or the list is exhausted.
+   */
+  async _advanceFrom (startIndex) {
+    const total = this.playlist.length
+    let index = Math.max(0, startIndex)
+    let lastError = null
+    while (index < total) {
+      const item = this.playlist.at(index)
+      if (!item) break
+      try {
+        const result = await this.playItemAt(index)
+        return { ok: true, ...result }
+      } catch (err) {
+        lastError = err
+        if (!this.playlist.autoSkip) {
+          return {
+            ok: false,
+            error: err.message || String(err),
+            title: item.name,
+            index,
+            exhausted: false
+          }
+        }
+        index++
+      }
+    }
+    return {
+      ok: false,
+      exhausted: true,
+      error: lastError ? (lastError.message || String(lastError)) : '',
+      title: lastError && this.playlist.at(Math.min(index, total - 1)) ? this.playlist.at(Math.min(index, total - 1)).name : '',
+      index: Math.min(index, Math.max(0, total - 1))
+    }
+  }
+
+  async startPlaylist (startIndex = 0) {
+    if (!this.playlist.length) throw new Error('Плейлист пуст — добавьте magnet-ссылки или .torrent файлы')
+    let index = Math.trunc(Number(startIndex) || 0)
+    if (index < 0 || index >= this.playlist.length) index = 0
+    const previousSessionId = this.sessionId
+    const result = await this._advanceFrom(index)
+    if (!result.ok) {
+      this.mode = 'playlist'
+      const item = this.playlist.at(result.index)
+      if (item) this.currentItemId = item.id
+      if (result.exhausted) {
+        this.sessionId = null
+        this._deleteSessionQuietly(previousSessionId || this.sessionId)
+      }
+      this._emit()
+      this._save()
+    }
+    return result
+  }
+
+  /**
+   * Called by the player when the video has ended. Marks the item as watched
+   * and tells the player what comes next (the player shows the countdown and
+   * then asks for advance()).
+   */
+  handleEnded () {
+    const total = this.playlist.length
+    const info = {
+      mode: this.mode,
+      index: -1,
+      total,
+      next: null,
+      autoNext: this.playlist.autoNext,
+      delaySec: this.playlist.delaySec,
+      finished: false
+    }
+    if (this.mode !== 'playlist') return info
+    const index = this.currentItemId ? this.playlist.indexOf(this.currentItemId) : -1
+    if (index < 0) return info
+    const current = this.playlist.at(index)
+    if (current && current.status !== 'error') {
+      current.status = 'done'
+      current.error = ''
+    }
+    info.index = index
+    const next = this.playlist.at(index + 1)
+    if (next) {
+      info.next = { title: next.name, index: index + 1 }
+    } else {
+      info.finished = true
+      // Nothing follows: free the RAM buffer right away.
+      const sid = this.sessionId
+      this.sessionId = null
+      this._deleteSessionQuietly(sid)
+    }
+    this._emit()
+    this._save()
+    return info
+  }
+
+  /** Same shape as handleEnded() but without side effects (for overlay refresh). */
+  preview () {
+    const total = this.playlist.length
+    const info = {
+      mode: this.mode,
+      index: -1,
+      total,
+      next: null,
+      autoNext: this.playlist.autoNext,
+      delaySec: this.playlist.delaySec,
+      finished: false
+    }
+    if (this.mode !== 'playlist') return info
+    const index = this.currentItemId ? this.playlist.indexOf(this.currentItemId) : -1
+    if (index < 0) return info
+    info.index = index
+    const next = this.playlist.at(index + 1)
+    if (next) info.next = { title: next.name, index: index + 1 }
+    else info.finished = true
+    return info
+  }
+
+  /** Advance to the next playlist item (countdown over, "next" button, skip). */
+  async advance () {
+    if (this.mode !== 'playlist') {
+      return { ok: false, error: 'Плейлист не активен', exhausted: false }
+    }
+    const index = this.currentItemId ? this.playlist.indexOf(this.currentItemId) : -1
+    const current = this.playlist.at(index)
+    if (current && current.status !== 'error' && current.status !== 'done') {
+      current.status = 'done'
+      current.error = ''
+    }
+    // playItemAt() clears sessionId before the request; keep the id we may
+    // still need to stop if no following item can be started.
+    const previousSessionId = this.sessionId
+    const result = await this._advanceFrom(index + 1)
+    if (!result.ok && result.exhausted) {
+      this.sessionId = null
+      this._deleteSessionQuietly(previousSessionId || this.sessionId)
+      this._emit()
+      this._save()
+    }
+    return result
+  }
+
+  /** Retry the item that just failed to start. */
+  async retryCurrent () {
+    if (this.mode !== 'playlist') return { ok: false, error: 'Плейлист не активен', exhausted: false }
+    const index = this.currentItemId ? this.playlist.indexOf(this.currentItemId) : -1
+    const item = this.playlist.at(index)
+    if (!item) return { ok: false, error: 'Элемент не найден', exhausted: false }
+    try {
+      const result = await this.playItemAt(index)
+      return { ok: true, ...result }
+    } catch (err) {
+      return {
+        ok: false,
+        error: err.message || String(err),
+        title: item.name,
+        index,
+        exhausted: false
+      }
+    }
+  }
+
+  /** Start the playlist from the first item again after "Плейлист завершён". */
+  async restartPlaylist () {
+    return this.startPlaylist(0)
+  }
+
+  async stopPlayback ({ closePlayer = false, showHome = false } = {}) {
+    this.transitioning++
+    const sessionId = this.sessionId
+    this.mode = null
+    this.sessionId = null
+    this.currentItemId = null
+    this.singleTitle = ''
+    this.playlist.resetPlaying()
+    try {
+      if (sessionId) {
+        try {
+          await this.helper.api(`/api/sessions/${sessionId}`, { method: 'DELETE' }, {
+            retry: false,
+            ensure: false,
+            timeout: 3000
+          })
+        } catch {
+          // Session may already be gone.
+        }
+      }
+    } finally {
+      this.transitioning--
+    }
+    if (closePlayer) this.windows.closePlayerWindow()
+    if (showHome) this.windows.showMainWindow()
+    this._emit()
+    this._save()
+  }
+
+  /** Player window closed by the user ("X" or the player's "Стоп"). */
+  handlePlayerWindowClosed () {
+    if (!this.mode) return
+    this.stopPlayback({ closePlayer: false, showHome: true }).catch(() => {})
+  }
+
+  /** Called while reading helper status: detect a session replaced elsewhere. */
+  syncWithActive (active) {
+    if (this.transitioning > 0) return
+    if (this.mode && this.sessionId && (!active || active.id !== this.sessionId)) {
+      this.log.info?.('[playback] active session changed externally; leaving playback mode')
+      this.mode = null
+      this.sessionId = null
+      this.currentItemId = null
+      this.singleTitle = ''
+      this.playlist.resetPlaying()
+      this._emit()
+      this._save()
+    }
+  }
+
+  /** Replace a placeholder title with the real torrent name once it is known. */
+  syncActiveName (active) {
+    if (!active || this.transitioning > 0) return false
+    if (!this.sessionId || active.id !== this.sessionId) return false
+    const name = cleanTitle(active.name)
+    if (!name) return false
+    if (this.mode === 'single') {
+      if (name === this.singleTitle) return false
+      this.singleTitle = name
+      this.windows.updatePlayerTitle?.(name)
+      return true
+    }
+    if (this.mode !== 'playlist') return false
+    const index = this.currentItemId ? this.playlist.indexOf(this.currentItemId) : -1
+    const item = this.playlist.at(index)
+    if (!item || item.name === name) return false
+    item.name = name
+    this.windows.updatePlayerTitle?.(name)
+    this._save()
+    this._emit()
+    return true
+  }
+}
+
+module.exports = { PlaybackController, pickTitle, cleanTitle }

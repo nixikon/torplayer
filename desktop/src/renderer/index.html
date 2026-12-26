@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <title>TorPlayer</title>
+  <link rel="stylesheet" href="shell.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <!-- ── Toolbar ─────────────────────────────────────────────────────── -->
+    <header class="toolbar" id="toolbar">
+      <div class="tb-group">
+        <button class="tb-btn tb-open" id="tbOpenMagnet" type="button" title="Открыть magnet-ссылку (Ctrl+M)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 13.5a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13.5 10.5a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span>Magnet</span>
+        </button>
+        <button class="tb-btn tb-open" id="tbOpenTorrent" type="button" title="Открыть .torrent (Ctrl+O)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l5 5v13H6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M14 3v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M13 12v6M10 15h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span>.torrent</span>
+        </button>
+      </div>
+      <div class="tb-spacer"></div>
+      <div class="tb-group">
+        <button class="tb-btn tb-icon tb-toggle active" id="tbPlaylist" type="button" title="Показать / скрыть плейлист">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 11h16M4 16h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M17 14.5v5l4-2.5z" fill="currentColor"/></svg>
+        </button>
+        <button class="tb-btn tb-icon" id="tbCompact" type="button" title="Компактный режим (P)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M13 10h5v4h-5z" fill="currentColor"/></svg>
+        </button>
+        <button class="tb-btn tb-icon" id="tbFullscreen" type="button" title="Полный экран (F)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="tb-btn tb-icon" id="tbSettings" type="button" title="Настройки (Ctrl+P)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/><circle cx="15" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- ── Workspace: video + playlist ─────────────────────────────────── -->
+    <div class="workspace" id="workspace">
+      <main class="video-area" id="videoArea">
+        <div class="cone" id="placeholder">
+          <img class="cone-logo" src="../../assets/logo.png" alt="" draggable="false">
+          <div class="cone-title">TorPlayer</div>
+          <div class="cone-hint">Перетащите <b>.torrent</b> в окно или нажмите <b>Magnet</b>, чтобы начать просмотр</div>
+        </div>
+      </main>
+
+      <aside class="playlist" id="playlistPanel">
+        <div class="pl-head">
+          <span class="pl-title">Плейлист</span>
+          <span class="pl-count" id="plCount">0</span>
+          <input class="pl-search" id="plSearch" type="text" placeholder="Поиск…" spellcheck="false">
+        </div>
+        <div class="pl-list" id="plList" tabindex="0"></div>
+        <div class="pl-empty" id="plEmpty">
+          <div class="pl-empty-title">Плейлист пуст</div>
+          <div class="pl-empty-sub">Добавьте magnet-ссылки или .torrent файлы — они будут запускаться по очереди.</div>
+        </div>
+        <div class="pl-toolbar">
+          <button id="plPlay" type="button" title="Запустить с выбранного элемента" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l11-7z" fill="currentColor"/></svg>
+          </button>
+          <button id="plUp" type="button" title="Переместить выше" disabled>↑</button>
+          <button id="plDown" type="button" title="Переместить ниже" disabled>↓</button>
+          <button id="plRemove" type="button" title="Удалить из плейлиста (Delete)" disabled>✕</button>
+          <span class="grow"></span>
+          <button id="plClear" type="button" title="Очистить плейлист" disabled>Очистить</button>
+        </div>
+        <div class="pl-add">
+          <input id="plMagnet" type="text" spellcheck="false" placeholder="magnet:?xt=urn:btih:…">
+          <button id="plAddMagnet" type="button" title="Добавить magnet в плейлист">+</button>
+          <button id="plAddTorrent" type="button" title="Добавить .torrent в плейлист">.torrent</button>
+        </div>
+        <div class="pl-opts">
+          <label class="chk"><input type="checkbox" id="optAutoNext"> Автопереход</label>
+          <label class="num">через <input type="number" id="optDelay" min="0" max="30" step="1" value="5"> с</label>
+          <label class="chk chk-wide"><input type="checkbox" id="optAutoSkip"> Пропускать недоступные элементы</label>
+        </div>
+      </aside>
+    </div>
+
+    <!-- ── Bottom controls ─────────────────────────────────────────────── -->
+    <footer class="bottom" id="bottomBar">
+      <div class="seek-row">
+        <span class="time" id="curTime">0:00</span>
+        <div class="seek" id="seekWrap">
+          <div class="seek-track"></div>
+          <div class="seek-buffered" id="seekBuffered"></div>
+          <div class="seek-played" id="seekPlayed"></div>
+          <div class="seek-thumb" id="seekThumb"></div>
+          <input type="range" id="seek" min="0" max="100" step="0.1" value="0" aria-label="Перемотка">
+        </div>
+        <span class="time" id="durTime">0:00</span>
+      </div>
+      <div class="ctl-row">
+        <button class="ctl-btn ctl-play" id="btnPlayBottom" type="button" title="Воспроизвести / Пауза (Пробел)" disabled></button>
+        <button class="ctl-btn" id="btnBack" type="button" title="Назад на 10 секунд (←)" disabled>↺10</button>
+        <button class="ctl-btn" id="btnFwd" type="button" title="Вперёд на 10 секунд (→)" disabled>10↻</button>
+        <button class="ctl-btn" id="btnNextBottom" type="button" title="Следующий торрент" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.5v13l10-6.5z" fill="currentColor"/><rect x="16.5" y="5.5" width="2.6" height="13" rx="1" fill="currentColor"/></svg>
+        </button>
+        <button class="ctl-btn ctl-stop" id="btnStopBottom" type="button" title="Стоп" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor"/></svg>
+        </button>
+        <div class="vol-group">
+          <button class="ctl-btn vol-btn" id="btnMute" type="button" title="Звук (M)" disabled></button>
+          <input type="range" id="vol" min="0" max="1" step="0.01" value="1" aria-label="Громкость" disabled>
+          <span class="vol-label" id="volLabel">100%</span>
+        </div>
+        <div class="spacer"></div>
+        <label class="sel-field"><span>Аудио</span><select id="selAudio" disabled></select></label>
+        <label class="sel-field"><span>Субтитры</span><select id="selSub" disabled></select></label>
+        <label class="sel-field"><span>Скорость</span><select id="selRate" disabled></select></label>
+      </div>
+    </footer>
+
+    <!-- ── Status bar ──────────────────────────────────────────────────── -->
+    <footer class="statusbar" id="statusBar">
+      <span class="st-dot" id="stDot"></span>
+      <span class="st-main" id="stMain">Helper запускается…</span>
+      <span class="st-right" id="stRight"></span>
+    </footer>
+  </div>
+
+  <!-- Drag & drop overlay -->
+  <div class="drop" id="dropOverlay" hidden><div class="drop-inner">Отпустите .torrent — воспроизвести</div></div>
+
+  <!-- Toasts -->
+  <div class="toasts" id="toasts"></div>
+
+  <!-- ── Magnet dialog ───────────────────────────────────────────────── -->
+  <div class="modal-backdrop" id="dMagnet" hidden>
+    <div class="modal magnet-modal" role="dialog" aria-modal="true" aria-label="Открыть magnet-ссылку">
+      <div class="modal-head">
+        <span class="modal-title">Открыть magnet-ссылку</span>
+        <button class="modal-x" type="button" data-close="dMagnet" title="Закрыть">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="label-row">
+          <label for="magnetInput">Magnet-ссылка</label>
+          <button class="link-btn" id="magnetPaste" type="button">Вставить из буфера</button>
+        </div>
+        <textarea id="magnetInput" rows="3" spellcheck="false" placeholder="magnet:?xt=urn:btih:…"></textarea>
+        <div class="modal-error" id="magnetError" hidden></div>
+        <div class="hint">Ctrl+Enter — смотреть сразу. Один торрент откроется в плеере, несколько magnet удобно складывать в плейлист.</div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" id="magnetAdd" class="btn">В плейлист</button>
+        <span class="grow"></span>
+        <button type="button" class="btn" data-close="dMagnet">Отмена</button>
+        <button type="button" id="magnetPlay" class="btn primary">Смотреть</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Update dialog ───────────────────────────────────────────────── -->
+  <div class="modal-backdrop" id="dUpdate" hidden>
+    <div class="modal update-modal" role="dialog" aria-modal="true" aria-label="Обновление TorPlayer">
+      <div class="modal-head">
+        <span class="modal-title" id="updModalTitle">Доступно обновление</span>
+        <button class="modal-x" type="button" data-close="dUpdate" title="Позже">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="upd-version-line">
+          <b id="updModalVersion">TorPlayer</b>
+          <span class="muted small" id="updModalCurrent"></span>
+        </div>
+        <div class="upd-notes" id="updModalNotes"></div>
+        <div class="upd-progress" id="updModalProgress" hidden><div class="upd-progress-bar" id="updModalBar"></div></div>
+        <div class="upd-line" id="updModalStatus"></div>
+        <div class="modal-error" id="updModalError" hidden></div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" id="updModalLater" class="btn" data-close="dUpdate">Позже</button>
+        <span class="grow"></span>
+        <button type="button" id="updModalAction" class="btn primary">Обновить и перезапустить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Settings ────────────────────────────────────────────────────── -->
+  <div class="modal-backdrop" id="dSettings" hidden>
+    <div class="modal prefs-modal" role="dialog" aria-modal="true" aria-label="Настройки">
+      <div class="modal-head">
+        <span class="modal-title">Настройки — TorPlayer</span>
+        <button class="modal-x" type="button" data-close="dSettings" title="Закрыть">✕</button>
+      </div>
+      <div class="prefs-body">
+        <nav class="prefs-nav" id="prefsNav">
+          <button type="button" data-sec="helper" class="active">Helper</button>
+          <button type="button" data-sec="buffer">Буфер RAM</button>
+          <button type="button" data-sec="advanced">Кодер и раздача</button>
+          <button type="button" data-sec="updates">Обновления</button>
+          <button type="button" data-sec="about">О программе</button>
+        </nav>
+        <div class="prefs-content">
+          <section class="prefs-sec" id="sec-helper">
+            <h3>Helper</h3>
+            <p class="muted">Локальный сервер, который качает торрент и держит видео в RAM-буфере. Приложение запускает его само; данные helper'а лежат в <code>%APPDATA%\TorPlayer</code>.</p>
+            <div class="status-line"><span class="dot" id="helperDot"></span><span id="helperStatus2">Проверяю…</span></div>
+            <div class="grid">
+              <div class="item"><span>Порт</span><b id="helperPort">—</b></div>
+              <div class="item"><span>Лимит RAM</span><b id="bufferLimit">—</b></div>
+              <div class="item"><span>Активная сессия</span><b id="activeInfo">—</b></div>
+              <div class="item"><span>Режим запуска</span><b id="helperOwner">—</b></div>
+            </div>
+            <div class="row">
+              <button id="checkHelper" class="btn primary" type="button">Проверить helper</button>
+              <button id="startHelper" class="btn" type="button">Запустить helper</button>
+              <button id="stopHelper" class="btn danger" type="button" disabled>Остановить helper</button>
+              <button id="openLog" class="btn" type="button">Открыть лог</button>
+            </div>
+            <p class="muted small" id="helperError"></p>
+            <p class="muted small">Лог: <code id="logPath">—</code></p>
+          </section>
+
+          <section class="prefs-sec" id="sec-buffer" hidden>
+            <h3>Буфер RAM</h3>
+            <p class="muted">Сколько оперативной памяти разрешить helper'у под буфер видео. Это лимит, а не резервирование: память занимается по мере скачивания кусков.</p>
+            <div class="buffer-slider">
+              <input type="range" id="bufferRange" min="1" max="5" step="0.5" value="3" aria-label="Лимит буфера">
+              <b id="bufferValue">3 ГБ</b>
+            </div>
+            <label class="chk"><input type="checkbox" id="dynamicBuffer"> Динамический буфер (1–8 ГБ)</label>
+            <p class="muted small" id="bufferHint">В динамическом режиме helper сам следит за свободной RAM и оставляет запас для системы.</p>
+            <div class="grid">
+              <div class="item"><span>Действующий лимит</span><b id="bufferEffective">—</b></div>
+              <div class="item"><span>Свободно RAM</span><b id="bufferFree">—</b></div>
+              <div class="item"><span>Резерв системы</span><b id="bufferReserve">—</b></div>
+              <div class="item"><span>Режим</span><b id="bufferMode">—</b></div>
+            </div>
+            <div class="row">
+              <button id="saveBuffer" class="btn primary" type="button">Сохранить</button>
+              <span class="muted small" id="bufferStatus"></span>
+            </div>
+          </section>
+
+          <section class="prefs-sec" id="sec-advanced" hidden>
+            <h3>Кодер и раздача</h3>
+            <p class="muted">Кодер применяется к новым запускам transcode, раздача — к новым сессиям.</p>
+            <div class="form-row">
+              <label for="videoEncoder">Видеокодер (remux / перемотка)</label>
+              <select id="videoEncoder" disabled>
+                <option value="auto">auto — NVENC, иначе x264</option>
+                <option value="nvenc">NVENC (NVIDIA)</option>
+                <option value="qsv">QSV (Intel)</option>
+                <option value="amf">AMF (AMD)</option>
+                <option value="libx264">libx264 (CPU)</option>
+              </select>
+            </div>
+            <label class="chk"><input type="checkbox" id="uploads" disabled> Раздавать скачанные куски (сидирование)</label>
+            <p class="muted small">С кольцевым буфером раздаются только куски, оставшиеся в RAM.</p>
+            <div class="row">
+              <button id="saveAdvanced" class="btn primary" type="button" disabled>Сохранить</button>
+              <span class="muted small" id="advancedStatus"></span>
+            </div>
+          </section>
+
+          <section class="prefs-sec" id="sec-updates" hidden>
+            <h3>Обновления</h3>
+            <p class="muted">TorPlayer проверяет наличие новой версии при запуске и раз в 6 часов. Обновление скачивается и устанавливается только по кнопке.</p>
+            <div class="grid">
+              <div class="item"><span>Текущая версия</span><b id="updCurrent">—</b></div>
+              <div class="item"><span>Последняя проверка</span><b id="updChecked">—</b></div>
+              <div class="item"><span>Статус</span><b id="updStatus">—</b></div>
+            </div>
+            <div class="upd-box" id="updBox" hidden>
+              <div class="upd-box-title" id="updBoxTitle"></div>
+              <div class="upd-notes" id="updNotes"></div>
+            </div>
+            <div class="upd-progress" id="updProgress" hidden><div class="upd-progress-bar" id="updBar"></div></div>
+            <div class="upd-line" id="updLine"></div>
+            <div class="modal-error" id="updError" hidden></div>
+            <p class="muted small" id="updHint">Обновление заменяет файл torplayer.exe рядом с текущим и перезапускает приложение. Перед установкой файл проверяется по контрольной сумме SHA-256.</p>
+            <div class="row">
+              <button id="updCheck" class="btn" type="button">Проверить обновления</button>
+              <button id="updAction" class="btn primary" type="button" hidden>Обновить и перезапустить</button>
+            </div>
+            <p class="muted small">Лог обновлений: <code id="updLogPath">—</code></p>
+          </section>
+
+          <section class="prefs-sec" id="sec-about" hidden>
+            <h3>О программе</h3>
+            <div class="about-brand">
+              <img class="about-cone" src="../../assets/icon-32.png" alt="" draggable="false">
+              <div>
+                <div class="about-name">TorPlayer <span id="aboutVersion"></span></div>
+                <div class="muted small">Портативный торрент-плеер для Windows: WebTorrent, RAM-буфер 1–8 ГБ, remux/MSE, плейлист с автопереходом и автообновление. Данные хранятся в <code>%APPDATA%\TorPlayer</code>, helper использует порты 35765–35784.</div>
+              </div>
+            </div>
+            <p class="muted small">Горячие клавиши: <b>Пробел</b> — play/pause, <b>←/→</b> — ±10 с, <b>↑/↓</b> — громкость, <b>M</b> — звук, <b>F</b> — полный экран, <b>P</b> — компактный режим, <b>Ctrl+O</b> — открыть .torrent, <b>Ctrl+M</b> — magnet, <b>Ctrl+P</b> — настройки.</p>
+            <div class="row">
+              <button id="openDataDir" class="btn" type="button">Папка данных</button>
+            </div>
+            <div class="about-meta muted small">
+              <div>Данные: <code id="aboutDataDir">—</code></div>
+              <div>Лог helper: <code id="aboutLogPath">—</code></div>
+            </div>
+          </section>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <span class="grow"></span>
+        <button type="button" class="btn primary" data-close="dSettings">Закрыть</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="shell.js"></script>
+</body>
+</html>

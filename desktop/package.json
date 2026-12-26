@@ -1,0 +1,57 @@
+{
+  "name": "torplayer-desktop",
+  "productName": "TorPlayer",
+  "version": "0.0.1",
+  "private": true,
+  "description": "TorPlayer — портативный торрент-плеер для Windows (Electron-оболочка, плейлист, автообновление)",
+  "main": "src/main.js",
+  "author": "nixikon",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "icon": "node scripts/make-icon.cjs",
+    "stage": "node scripts/stage-resources.cjs",
+    "dist": "node scripts/build.cjs",
+    "dist:dir": "node scripts/stage-resources.cjs && electron-builder --win --x64 --dir"
+  },
+  "devDependencies": {
+    "electron": "38.8.6",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "ru.torplayer.desktop",
+    "productName": "TorPlayer",
+    "copyright": "TorPlayer",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "resources",
+        "to": "."
+      }
+    ],
+    "asar": true,
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "portable": {
+      "artifactName": "torplayer.exe"
+    }
+  }
+}

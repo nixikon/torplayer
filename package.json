@@ -1,0 +1,26 @@
+{
+  "name": "torplayer",
+  "version": "0.0.1",
+  "private": true,
+  "description": "TorPlayer — портативный торрент-плеер для Windows: WebTorrent, RAM-буфер, remux/MSE и плейлист с автопереходом",
+  "scripts": {
+    "start": "npm --prefix helper start",
+    "setup": "setup.cmd",
+    "test": "npm --prefix helper test",
+    "test:desktop": "npm --prefix desktop test",
+    "test:remux": "npm --prefix helper run test:remux",
+    "desktop": "npm --prefix desktop start",
+    "desktop:install": "npm --prefix desktop install",
+    "desktop:dist": "npm --prefix desktop run dist",
+    "check:versions": "node scripts/check-versions.cjs",
+    "lint": "eslint .",
+    "check": "npm run check:versions && npm run lint && npm test && npm run test:desktop",
+    "icon": "npm --prefix desktop run icon",
+    "release": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release.ps1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "eslint": "^10.0.0",
+    "globals": "^16.0.0"
+  }
+}

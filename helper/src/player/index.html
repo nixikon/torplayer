@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TorPlayer</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/player.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark">▶</span> TorPlayer</div>
+      <div class="title" id="title">Подключение к helper…</div>
+      <span class="mode-badge" id="modeBadge" hidden>Direct</span>
+      <div class="topstats" id="topstats"></div>
+    </header>
+
+    <main class="stage">
+      <video id="video" playsinline preload="metadata"></video>
+      <div class="subtitle-overlay" id="subtitleOverlay" aria-live="polite"><span id="subtitleText"></span></div>
+      <div class="osd" id="osd" aria-live="polite" hidden></div>
+      <div class="overlay" id="overlay">
+        <div class="spinner"></div>
+        <div class="overlay-text" id="overlayText">Загрузка…</div>
+        <div class="overlay-sub" id="overlaySub"></div>
+      </div>
+    </main>
+
+    <section class="bottom">
+      <div class="timeline-row">
+        <span class="time" id="currentTime">0:00</span>
+        <div class="timeline-wrap">
+          <div class="timeline-track"></div>
+          <div class="timeline-buffered" id="timelineBuffered"></div>
+          <div class="timeline-played" id="timelinePlayed"></div>
+          <input type="range" id="seekBar" min="0" max="1" step="0.1" value="0" aria-label="Перемотка">
+        </div>
+        <span class="time" id="durationTime">0:00</span>
+      </div>
+
+      <div class="controls-row">
+        <button type="button" id="playBtn" class="icon-btn play" title="Play / Pause (Space)" aria-keyshortcuts="Space">▶</button>
+        <button type="button" id="back10" class="icon-btn" title="Назад на 10 секунд (←, Shift+← — 1 секунда)" aria-keyshortcuts="ArrowLeft">↺10</button>
+        <button type="button" id="fwd10" class="icon-btn" title="Вперёд на 10 секунд (→, Shift+→ — 1 секунда)" aria-keyshortcuts="ArrowRight">10↻</button>
+
+        <div class="volume-group">
+          <button type="button" id="muteBtn" class="icon-btn" title="Звук (M), громкость — ↑/↓" aria-keyshortcuts="ArrowUp ArrowDown">🔊</button>
+          <input type="range" id="volumeBar" min="0" max="1" step="0.01" value="1" aria-label="Громкость">
+        </div>
+
+        <label class="select-field">
+          <span>Аудио</span>
+          <select id="audioSelect" disabled>
+            <option value="">—</option>
+          </select>
+        </label>
+        <label class="select-field">
+          <span>Субтитры</span>
+          <select id="subSelect" disabled>
+            <option value="">Нет</option>
+          </select>
+        </label>
+        <label class="select-field">
+          <span>Файл</span>
+          <select id="fileSelect" disabled></select>
+        </label>
+        <label class="select-field">
+          <span>Скорость</span>
+          <select id="rateSelect" title="Скорость воспроизведения">
+            <option value="0.5">0.5×</option>
+            <option value="0.75">0.75×</option>
+            <option value="1" selected>1×</option>
+            <option value="1.25">1.25×</option>
+            <option value="1.5">1.5×</option>
+            <option value="2">2×</option>
+          </select>
+        </label>
+
+        <div class="spacer"></div>
+
+        <button type="button" id="pipBtn" title="Своё окно PiP без CC и IP (P)">PiP</button>
+        <button type="button" id="fullscreenBtn" title="Полный экран (F)">⛶</button>
+        <button type="button" id="infoBtn" title="Статистика (S)">Статистика</button>
+        <button type="button" id="stopBtn" class="danger" title="Остановить торрент и закрыть">Стоп</button>
+      </div>
+
+      <div class="buffer-line">
+        <span>RAM-буфер: <b id="bufferText">—</b></span>
+        <span id="transferText"></span>
+      </div>
+
+      <div class="stats-panel" id="statsPanel" hidden>
+        <div class="stat"><span>Пиры</span><b id="stPeers">—</b></div>
+        <div class="stat"><span>Скорость ↓</span><b id="stDown">—</b></div>
+        <div class="stat"><span>Скорость ↑</span><b id="stUp">—</b></div>
+        <div class="stat"><span>Скачано за сессию</span><b id="stTotal">—</b></div>
+        <div class="stat"><span>В буфере</span><b id="stBuffer">—</b></div>
+        <div class="stat"><span>Вытеснено кусков</span><b id="stEvict">—</b></div>
+        <div class="stat"><span>Память helper</span><b id="stRss">—</b></div>
+        <div class="stat"><span>Готовность файла</span><b id="stProgress">—</b></div>
+        <div class="stat wide"><span>Диапазоны в буфере</span><b id="stRanges">—</b></div>
+        <div class="stat"><span>Трекеры</span><b id="stTrackers">—</b></div>
+        <div class="stat"><span>DHT узлы</span><b id="stDht">—</b></div>
+        <div class="stat wide"><span>Последняя ошибка трекера</span><b id="stTrackerError">—</b></div>
+        <div class="stat"><span>Режим</span><b id="stMode">—</b></div>
+        <div class="stat"><span>Кодер</span><b id="stEncoder">—</b></div>
+        <div class="stat"><span>Транскод</span><b id="stTranscode">—</b></div>
+      </div>
+
+      <div class="message" id="message" hidden></div>
+      <button type="button" id="retryBtn" class="retry-btn" hidden>Повторить</button>
+      <div class="hint" id="hint">
+        ←/→ — перемотка, ↑/↓ — громкость. В полном экране и PiP интерфейс скрывается
+        через 3 секунды без движения мыши. PiP открывает своё окно без лишних кнопок.
+      </div>
+    </section>
+  </div>
+  <script src="/assets/player.js"></script>
+</body>
+</html>

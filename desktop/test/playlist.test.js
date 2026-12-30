@@ -127,47 +127,38 @@ test('status changes and resetPlaying', () => {
   assert.equal(item.status, 'idle')
 })
 
-test('toJSON/fromJSON round-trips the playlist and settings', () => {
+test('toJSON/fromJSON persist settings only and never playlist items', () => {
   const playlist = new Playlist({ delaySec: 8, autoNext: false, autoSkip: true })
-  const a = playlist.addMagnet(MAGNET_A).item
-  const b = playlist.addTorrent(makeTorrentBase64(), 'episode.torrent').item
-  playlist.setStatus(b.id, 'error', 'lost')
-  playlist.setStatus(a.id, 'done')
+  playlist.addMagnet(MAGNET_A)
+  playlist.addTorrent(makeTorrentBase64(), 'episode.torrent')
+  assert.equal(playlist.length, 2)
 
-  const restored = Playlist.fromJSON(JSON.parse(JSON.stringify(playlist.toJSON())))
+  const json = playlist.toJSON()
+  assert.equal(json.delaySec, 8)
+  assert.equal(json.autoNext, false)
+  assert.equal(json.autoSkip, true)
+  assert.equal(Object.hasOwn(json, 'items'), false)
+
+  const restored = Playlist.fromJSON(JSON.parse(JSON.stringify(json)))
+  assert.equal(restored.length, 0)
   assert.equal(restored.delaySec, 8)
   assert.equal(restored.autoNext, false)
   assert.equal(restored.autoSkip, true)
-  assert.deepEqual(restored.items.map(i => i.id), [a.id, b.id])
-  assert.deepEqual(restored.items.map(i => i.name), ['Alpha Movie', 'episode.torrent'])
-  assert.deepEqual(restored.items.map(i => i.kind), ['magnet', 'torrent'])
-  assert.equal(restored.items[1].torrentBase64, b.torrentBase64)
-  // Runtime statuses are not persisted.
-  assert.deepEqual(restored.items.map(i => i.status), ['idle', 'idle'])
-  assert.equal(restored.items[0].error, '')
 })
 
-test('fromJSON skips broken entries and duplicates', () => {
+test('fromJSON ignores legacy saved items and clamps settings', () => {
   const torrent = makeTorrentBase64()
   const restored = Playlist.fromJSON({
     delaySec: 100,
     autoNext: true,
     items: [
-      null,
-      { id: 'x1', kind: 'magnet', magnet: 'not-a-magnet' },
-      { id: 'x2', kind: 'magnet', magnet: MAGNET_A, name: 'magnet' },
-      { id: 'x2', kind: 'magnet', magnet: MAGNET_A, name: 'duplicate id' },
-      { id: 'x3', kind: 'magnet', magnet: MAGNET_A_SAME_HASH, name: 'same hash' },
-      { id: 'x4', kind: 'torrent', torrentBase64: 'not-base64!!!', name: 'bad' },
-      { id: 'x5', kind: 'torrent', torrentBase64: torrent, name: 'Ep 1' },
-      { id: 'x6', kind: 'torrent', torrentBase64: torrent, name: 'Ep 1 copy' },
-      { id: 'x7', kind: 'unknown', name: 'nope' }
+      { id: 'x1', kind: 'magnet', magnet: MAGNET_A, name: 'Alpha Movie' },
+      { id: 'x2', kind: 'torrent', torrentBase64: torrent, name: 'Ep 1' }
     ]
   })
   assert.equal(restored.delaySec, 30)
-  assert.deepEqual(restored.items.map(i => i.id), ['x2', 'x5'])
-  assert.equal(restored.items[0].name, 'Alpha Movie')
-  assert.equal(restored.items[1].name, 'Ep 1')
+  assert.equal(restored.autoNext, true)
+  assert.equal(restored.length, 0)
 })
 
 test('settings changes notify and clamp', () => {

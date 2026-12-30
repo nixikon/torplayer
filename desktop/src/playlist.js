@@ -243,85 +243,23 @@ class Playlist {
     return this.autoSkip
   }
 
+  // Only settings are persisted. Playlist items live for the current app
+  // session and must not reappear after a restart.
   toJSON () {
     return {
-      version: 1,
+      version: 2,
       delaySec: this.delaySec,
       autoNext: this.autoNext,
-      autoSkip: this.autoSkip,
-      items: this.items.map((item) => {
-        const stored = {
-          id: item.id,
-          kind: item.kind,
-          key: item.key,
-          infoHash: item.infoHash || null,
-          name: item.name,
-          sizeBytes: item.sizeBytes || 0,
-          addedAt: item.addedAt || Date.now()
-        }
-        if (item.kind === 'magnet') stored.magnet = item.magnet
-        else stored.torrentBase64 = item.torrentBase64
-        return stored
-      })
+      autoSkip: this.autoSkip
     }
   }
 
   static fromJSON (data = {}) {
-    const playlist = new Playlist({
+    return new Playlist({
       delaySec: data && data.delaySec,
       autoNext: !data || data.autoNext !== false,
       autoSkip: !!(data && data.autoSkip)
     })
-    const list = Array.isArray(data?.items) ? data.items : []
-    let totalTorrentBytes = 0
-    for (const stored of list) {
-      if (playlist.items.length >= MAX_ITEMS) break
-      if (!stored || typeof stored !== 'object') continue
-      const id = typeof stored.id === 'string' && stored.id ? stored.id : crypto.randomUUID()
-      if (playlist.get(id)) continue
-      const addedAt = Number.isFinite(Number(stored.addedAt)) ? Number(stored.addedAt) : Date.now()
-      if (stored.kind === 'magnet') {
-        let norm
-        try { norm = normalizeMagnet(stored.magnet) } catch { continue }
-        if (playlist._keys.has(norm.key)) continue
-        const name = typeof stored.name === 'string' && stored.name.trim() && stored.name !== 'magnet'
-          ? stored.name.trim().slice(0, 300)
-          : norm.name
-        playlist.items.push({
-          id,
-          kind: 'magnet',
-          magnet: norm.magnet,
-          key: norm.key,
-          infoHash: norm.infoHash,
-          name,
-          sizeBytes: 0,
-          addedAt,
-          status: 'idle',
-          error: ''
-        })
-        playlist._keys.add(norm.key)
-      } else if (stored.kind === 'torrent') {
-        let decoded
-        try { decoded = decodeTorrentBase64(stored.torrentBase64) } catch { continue }
-        if (playlist._keys.has(decoded.key)) continue
-        if (totalTorrentBytes + decoded.sizeBytes > MAX_TOTAL_TORRENT_BYTES) continue
-        totalTorrentBytes += decoded.sizeBytes
-        playlist.items.push({
-          id,
-          kind: 'torrent',
-          torrentBase64: decoded.base64,
-          key: decoded.key,
-          infoHash: null,
-          name: cleanTorrentName(stored.name),
-          sizeBytes: decoded.sizeBytes,
-          addedAt,
-          status: 'idle',
-          error: ''
-        })
-        playlist._keys.add(decoded.key)
-      }
-    }
-    return playlist
   }
 }
 

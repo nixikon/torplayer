@@ -48,22 +48,44 @@ test('sanitizeBounds keeps valid geometry and rejects garbage', () => {
   assert.equal(sanitizeBounds(null), null)
 })
 
-test('AppStore persists playlist and bounds, tolerates missing or broken state', () => {
+test('AppStore persists playlist settings and bounds but never playlist items', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'torplayer-store-'))
   const file = path.join(dir, 'nested', 'state.json')
   const store = new AppStore(file)
   store.load()
   assert.equal(store.playlist.length, 0)
   store.playlist.addMagnet('magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&dn=Stored')
+  store.playlist.addTorrent(Buffer.from('d4:infod4:name4:testee').toString('base64'), 'Stored.torrent')
   store.playlist.setDelaySec(9)
   store.windowBounds.player = { x: 5, y: 6, width: 1280, height: 720 }
   store.save()
 
+  const raw = JSON.parse(fs.readFileSync(file, 'utf8'))
+  assert.equal(Object.hasOwn(raw.playlist, 'items'), false)
+
   const reloaded = new AppStore(file).load()
-  assert.equal(reloaded.playlist.length, 1)
-  assert.equal(reloaded.playlist.items[0].name, 'Stored')
+  assert.equal(reloaded.playlist.length, 0)
   assert.equal(reloaded.playlist.delaySec, 9)
   assert.deepEqual(reloaded.windowBounds.player, { x: 5, y: 6, width: 1280, height: 720 })
+
+  // Legacy state files with saved items still load with an empty playlist.
+  fs.writeFileSync(file, JSON.stringify({
+    version: 1,
+    playlist: {
+      delaySec: 4,
+      autoNext: false,
+      autoSkip: true,
+      items: [
+        { id: 'old', kind: 'magnet', magnet: 'magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', name: 'Old' }
+      ]
+    },
+    windowBounds: {}
+  }))
+  const legacy = new AppStore(file).load()
+  assert.equal(legacy.playlist.length, 0)
+  assert.equal(legacy.playlist.delaySec, 4)
+  assert.equal(legacy.playlist.autoNext, false)
+  assert.equal(legacy.playlist.autoSkip, true)
 
   fs.writeFileSync(file, '{broken json')
   const warn = console.warn

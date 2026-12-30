@@ -323,6 +323,25 @@ test('apply refuses to run without a portable exe or a downloaded update', async
   assert.match(res.error, /портативной сборке/)
 })
 
+test('startAutoCheck checks for a new version on startup and periodically', async () => {
+  let checks = 0
+  const updater = new Updater({
+    version: '0.0.1',
+    updateDir: tmpDir('torplayer-upd-auto-'),
+    latestUrl: 'https://example.test/releases/latest/download/latest.json',
+    fetchFn: async () => {
+      checks++
+      return jsonResponse(makeLatest('0.0.2', Buffer.from('new-version')))
+    }
+  })
+  updater.startAutoCheck({ delayMs: 10, intervalMs: 60000 })
+  await new Promise(resolve => setTimeout(resolve, 60))
+  updater.stopAutoCheck()
+  assert.equal(checks, 1)
+  assert.equal(updater.snapshot().status, 'available')
+  assert.equal(updater.snapshot().latestVersion, '0.0.2')
+})
+
 test('init discards a pending update whose file was changed', async () => {
   const buffer = Buffer.from('good-payload'.repeat(16))
   const latest = makeLatest('0.0.2', buffer)

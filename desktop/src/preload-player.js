@@ -557,6 +557,9 @@ function applyFullscreen (active, idle = false) {
 
 function emitActivity (force = false) {
   if (!fullscreenMode) return
+  // Restore the cursor over the video immediately instead of waiting for the
+  // shell round-trip; the shell reconciles its controls in parallel.
+  document.documentElement.classList.remove('tp-fs-idle')
   const now = Date.now()
   if (!force && now - activityAt < 120) return
   activityAt = now

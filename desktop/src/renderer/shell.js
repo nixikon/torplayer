@@ -178,17 +178,20 @@ function armFsIdleTimer () {
   fsIdleTimer = setTimeout(() => setFsIdle(true), 3000)
 }
 
-function setFsIdle (idle) {
+function setFsIdle (idle, force = false) {
   idle = fullscreen && !!idle
-  if (fsIdle === idle) return
+  if (!force && fsIdle === idle) return
+  const changed = fsIdle !== idle
   fsIdle = idle
-  applyLayoutFlags()
+  if (changed) applyLayoutFlags()
   api.setFullscreenIdle(fsIdle)
 }
 
 function showFsControls () {
   if (!fullscreen) return
-  setFsIdle(false)
+  // Always re-send idle=false: the embedded player may have been loaded or
+  // toggled into its hidden-cursor state while the shell already shows controls.
+  setFsIdle(false, true)
   armFsIdleTimer()
 }
 
@@ -274,6 +277,17 @@ function renderTransport () {
   $('btnMute').innerHTML = p && (p.muted || vol === 0) ? ICON_MUTE : ICON_VOL
 
   const emptyOptions = [{ value: '', text: '—' }]
+  const fileOptions = p && Array.isArray(p.fileOptions) ? p.fileOptions : []
+  const multipleFiles = fileOptions.length > 1
+  $('selFileField').hidden = !multipleFiles
+  if (multipleFiles) {
+    syncSelect($('selFile'), fileOptions, p.fileValue, !!p.fileDisabled)
+    const selected = fileOptions.find(opt => String(opt.value) === String(p.fileValue))
+    $('selFile').title = selected ? selected.text : 'Выбор файла в торренте'
+  } else {
+    $('selFile').disabled = true
+    $('selFile').title = ''
+  }
   syncSelect($('selAudio'), p && p.audioOptions.length ? p.audioOptions : emptyOptions, p ? p.audioValue : '', !p || p.audioDisabled)
   syncSelect($('selSub'), p && p.subOptions.length ? p.subOptions : emptyOptions, p ? p.subValue : '', !p || p.subDisabled)
   syncSelect($('selRate'), RATES.map(rate => ({ value: rate, text: `${rate}×` })), p ? p.rate : '1', !p)
@@ -1149,6 +1163,7 @@ window.addEventListener('pointerup', endVolDrag)
 window.addEventListener('pointercancel', endVolDrag)
 $('vol').addEventListener('change', endVolDrag)
 $('vol').addEventListener('blur', endVolDrag)
+$('selFile').addEventListener('change', () => { cmd('file', $('selFile').value); $('selFile').blur() })
 $('selAudio').addEventListener('change', () => { cmd('audio', $('selAudio').value); $('selAudio').blur() })
 $('selSub').addEventListener('change', () => { cmd('sub', $('selSub').value); $('selSub').blur() })
 $('selRate').addEventListener('change', () => { cmd('rate', $('selRate').value); $('selRate').blur() })

@@ -81,6 +81,7 @@ let modalOpen = false
 let compactMode = false
 let compactRestore = null
 let fullscreenMode = false
+let fullscreenIdle = false
 let playlistVisible = true
 let updater = null
 let updaterNotifiedVersion = ''
@@ -290,7 +291,7 @@ function createVideoView () {
     // A freshly loaded page (including auto-next navigation) must know the
     // current window modes.
     wc.send('tp:compact', { active: compactMode })
-    wc.send('tp:fullscreen', { active: fullscreenMode, idle: fullscreenMode })
+    wc.send('tp:fullscreen', { active: fullscreenMode, idle: fullscreenMode && fullscreenIdle })
   })
   wc.on('did-fail-load', (_event, code, description, _url, isMainFrame) => {
     if (videoView === view && isMainFrame && code !== -3) {
@@ -360,6 +361,7 @@ function setFullscreen (active) {
   if (active === fullscreenMode) return
   if (active && compactMode) setCompact(false)
   fullscreenMode = active
+  fullscreenIdle = false
   if (active) {
     mainWindow.setMenuBarVisibility(false)
     mainWindow.setFullScreen(true)
@@ -375,7 +377,7 @@ function setFullscreen (active) {
   }
   sendToShell('tp:fullscreen', { active: fullscreenMode })
   if (videoView && !videoView.webContents.isDestroyed()) {
-    videoView.webContents.send('tp:fullscreen', { active: fullscreenMode, idle: fullscreenMode })
+    videoView.webContents.send('tp:fullscreen', { active: fullscreenMode, idle: fullscreenMode && fullscreenIdle })
   }
   rebuildMenuSoon()
 }
@@ -1220,8 +1222,9 @@ function registerIpc () {
     }
   })
   ipcMain.on('tp:fullscreen-idle', (_event, payload = {}) => {
+    fullscreenIdle = fullscreenMode && !!payload.idle
     if (videoView && !videoView.webContents.isDestroyed()) {
-      videoView.webContents.send('tp:fullscreen-idle', { idle: !!payload.idle })
+      videoView.webContents.send('tp:fullscreen-idle', { idle: fullscreenIdle })
     }
   })
 

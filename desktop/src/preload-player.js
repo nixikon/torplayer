@@ -631,6 +631,14 @@ window.addEventListener('keydown', (event) => {
     event.preventDefault()
     event.stopImmediatePropagation()
     ipcRenderer.send('tp:request', { type: 'escape' })
+  } else if (event.key === 'Delete' || event.key === 'Backspace') {
+    const tag = event.target?.tagName
+    const typing = tag === 'SELECT' || tag === 'INPUT' || tag === 'TEXTAREA' || event.target?.isContentEditable
+    if (!typing && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      ipcRenderer.send('tp:request', { type: 'delete-selected' })
+    }
   }
 }, true)
 

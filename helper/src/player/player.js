@@ -84,6 +84,9 @@ let subtitleCues = []
 let subtitleAbort = null
 let subtitlesKey = ''
 let filesKey = ''
+// The user's file choice must survive poll responses that were already in
+// flight (and still carry the previous selectedFileIndex) while /file probes.
+let selectedFileOverride = null
 let scrubbing = false
 let pollTimer = null
 let stopped = false
@@ -1291,8 +1294,12 @@ function renderFiles () {
     }
   }
   fileSelect.disabled = session.state !== 'ready' || pool.length === 0
-  if (session.selectedFileIndex !== null && session.selectedFileIndex !== undefined) {
-    fileSelect.value = String(session.selectedFileIndex)
+  const selectedIndex = selectedFileOverride && selectedFileOverride.sessionId === session.id
+    ? selectedFileOverride.index
+    : session.selectedFileIndex
+  if (selectedIndex !== null && selectedIndex !== undefined) {
+    const value = String(selectedIndex)
+    if ([...fileSelect.options].some(option => option.value === value)) fileSelect.value = value
   }
 }
 
@@ -1529,6 +1536,13 @@ async function refresh () {
   try {
     const data = await api(`/api/sessions/${sessionId}`)
     session = data.session
+    if (session && selectedFileOverride) {
+      if (selectedFileOverride.sessionId === session.id) {
+        session.selectedFileIndex = selectedFileOverride.index
+      } else {
+        selectedFileOverride = null
+      }
+    }
     stats = data.stats
   } catch (err) {
     if (err.status === 404 || err.status === 410) {
@@ -1618,13 +1632,15 @@ subSelect.addEventListener('change', () => {
 })
 fileSelect.addEventListener('change', () => {
   if (fileSelect.value === '') return
+  const index = Number(fileSelect.value)
+  if (session) selectedFileOverride = { sessionId: session.id, index }
   // An explicit file choice always starts a fresh probe sequence.
   preparedKey = ''
   probeAttemptKey = ''
   probeAttempts = 0
   prepareRetryAt = 0
   fileSelect.blur()
-  prepareFile(Number(fileSelect.value))
+  prepareFile(index)
 })
 if (rateSelect) {
   rateSelect.addEventListener('change', () => {

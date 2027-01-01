@@ -55,6 +55,7 @@ contextBridge.exposeInMainWorld('torplayer', {
   onCompact: (cb) => on('tp:compact', cb),
   onActivity: (cb) => on('tp:activity', () => cb()),
   onEscape: (cb) => on('tp:escape', () => cb()),
+  onDeleteSelected: (cb) => on('tp:delete-selected', () => cb()),
   onNotice: (cb) => on('tp:notice', cb),
   onOpenDialog: (cb) => on('tp:open-dialog', cb),
   onPlaylistVisible: (cb) => on('tp:playlist-visible', cb),

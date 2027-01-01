@@ -29,6 +29,7 @@ class PlaybackController {
     this.mode = null // 'single' | 'playlist' | null
     this.sessionId = null
     this.currentItemId = null
+    this.detachedNextId = null
     this.singleTitle = ''
     this.transitioning = 0
   }
@@ -45,8 +46,21 @@ class PlaybackController {
     try { this.onSave() } catch {}
   }
 
+  _nextIndex () {
+    const currentIndex = this.currentItemId ? this.playlist.indexOf(this.currentItemId) : -1
+    if (currentIndex >= 0) {
+      return currentIndex + 1 < this.playlist.length ? currentIndex + 1 : -1
+    }
+    if (this.detachedNextId) {
+      const index = this.playlist.indexOf(this.detachedNextId)
+      if (index >= 0) return index
+    }
+    return -1
+  }
+
   playlistView () {
     const activeIndex = this.currentItemId ? this.playlist.indexOf(this.currentItemId) : -1
+    const nextIndex = this.mode === 'playlist' ? this._nextIndex() : -1
     return {
       items: this.playlist.items.map((item, index) => ({
         id: item.id,
@@ -62,9 +76,32 @@ class PlaybackController {
       mode: this.mode || 'idle',
       activeId: this.currentItemId,
       activeIndex,
-      nextIndex: activeIndex >= 0 && activeIndex + 1 < this.playlist.items.length ? activeIndex + 1 : -1,
+      nextIndex,
       total: this.playlist.length
     }
+  }
+
+  /**
+   * Remove an item from the playlist without interrupting playback. If the
+   * playing playlist item is removed, playback continues and the next item
+   * (the one that followed the removed item) is remembered for auto-advance.
+   */
+  removePlaylistItem (id) {
+    const index = this.playlist.indexOf(id)
+    if (index < 0) return false
+    const removingCurrent = this.mode === 'playlist' && this.currentItemId === id
+    const nextItem = removingCurrent ? this.playlist.at(index + 1) : null
+    const removingDetachedNext = !removingCurrent && this.detachedNextId === id
+    const afterDetached = removingDetachedNext ? this.playlist.at(index + 1) : null
+    const removed = this.playlist.remove(id)
+    if (!removed) return false
+    if (removingCurrent) {
+      this.currentItemId = null
+      this.detachedNextId = nextItem ? nextItem.id : null
+    } else if (removingDetachedNext) {
+      this.detachedNextId = afterDetached ? afterDetached.id : null
+    }
+    return true
   }
 
   async _createSession (item) {
@@ -100,6 +137,7 @@ class PlaybackController {
       this.mode = null
       this.sessionId = null
       this.currentItemId = null
+      this.detachedNextId = null
       let created
       try {
         created = await this._createSession(source)
@@ -129,6 +167,7 @@ class PlaybackController {
       item.error = ''
       this.mode = 'playlist'
       this.currentItemId = item.id
+      this.detachedNextId = null
       this.singleTitle = ''
       this.sessionId = null
       let created
@@ -193,6 +232,7 @@ class PlaybackController {
     if (!this.playlist.length) throw new Error('Плейлист пуст — добавьте magnet-ссылки или .torrent файлы')
     let index = Math.trunc(Number(startIndex) || 0)
     if (index < 0 || index >= this.playlist.length) index = 0
+    this.detachedNextId = null
     const previousSessionId = this.sessionId
     const result = await this._advanceFrom(index)
     if (!result.ok) {
@@ -227,21 +267,22 @@ class PlaybackController {
     }
     if (this.mode !== 'playlist') return info
     const index = this.currentItemId ? this.playlist.indexOf(this.currentItemId) : -1
-    if (index < 0) return info
     const current = this.playlist.at(index)
     if (current && current.status !== 'error') {
       current.status = 'done'
       current.error = ''
     }
     info.index = index
-    const next = this.playlist.at(index + 1)
+    const nextIndex = this._nextIndex()
+    const next = nextIndex >= 0 ? this.playlist.at(nextIndex) : null
     if (next) {
-      info.next = { title: next.name, index: index + 1 }
+      info.next = { title: next.name, index: nextIndex }
     } else {
       info.finished = true
       // Nothing follows: free the RAM buffer right away.
       const sid = this.sessionId
       this.sessionId = null
+      this.detachedNextId = null
       this._deleteSessionQuietly(sid)
     }
     this._emit()
@@ -263,10 +304,11 @@ class PlaybackController {
     }
     if (this.mode !== 'playlist') return info
     const index = this.currentItemId ? this.playlist.indexOf(this.currentItemId) : -1
-    if (index < 0) return info
+    if (index < 0 && !this.detachedNextId) return info
     info.index = index
-    const next = this.playlist.at(index + 1)
-    if (next) info.next = { title: next.name, index: index + 1 }
+    const nextIndex = this._nextIndex()
+    const next = nextIndex >= 0 ? this.playlist.at(nextIndex) : null
+    if (next) info.next = { title: next.name, index: nextIndex }
     else info.finished = true
     return info
   }
@@ -285,7 +327,8 @@ class PlaybackController {
     // playItemAt() clears sessionId before the request; keep the id we may
     // still need to stop if no following item can be started.
     const previousSessionId = this.sessionId
-    const result = await this._advanceFrom(index + 1)
+    const nextIndex = this._nextIndex()
+    const result = await this._advanceFrom(nextIndex < 0 ? this.playlist.length : nextIndex)
     if (!result.ok && result.exhausted) {
       this.sessionId = null
       this._deleteSessionQuietly(previousSessionId || this.sessionId)
@@ -326,6 +369,7 @@ class PlaybackController {
     this.mode = null
     this.sessionId = null
     this.currentItemId = null
+    this.detachedNextId = null
     this.singleTitle = ''
     this.playlist.resetPlaying()
     try {
@@ -363,6 +407,7 @@ class PlaybackController {
       this.mode = null
       this.sessionId = null
       this.currentItemId = null
+      this.detachedNextId = null
       this.singleTitle = ''
       this.playlist.resetPlaying()
       this._emit()

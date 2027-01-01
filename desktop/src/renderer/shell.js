@@ -32,6 +32,8 @@ let searchQuery = ''
 let playlistSig = ''
 let scrubbing = false
 let volDragging = false
+let pendingFileValue = null
+let pendingFileTimer = null
 
 // Dialogs / toasts
 let dialogOpen = null
@@ -173,9 +175,23 @@ function clearFsIdleTimer () {
   fsIdleTimer = null
 }
 
+function controlsInUse () {
+  if (scrubbing || volDragging) return true
+  const active = document.activeElement
+  if (!active) return false
+  if (active.tagName === 'SELECT') return true
+  return active === $('seek') || active === $('vol')
+}
+
 function armFsIdleTimer () {
   clearFsIdleTimer()
-  fsIdleTimer = setTimeout(() => setFsIdle(true), 3000)
+  fsIdleTimer = setTimeout(() => {
+    if (controlsInUse()) {
+      armFsIdleTimer()
+      return
+    }
+    setFsIdle(true)
+  }, 3000)
 }
 
 function setFsIdle (idle, force = false) {
@@ -280,9 +296,15 @@ function renderTransport () {
   const fileOptions = p && Array.isArray(p.fileOptions) ? p.fileOptions : []
   const multipleFiles = fileOptions.length > 1
   $('selFileField').hidden = !multipleFiles
+  if (pendingFileValue !== null && p && String(p.fileValue) === String(pendingFileValue)) {
+    clearTimeout(pendingFileTimer)
+    pendingFileTimer = null
+    pendingFileValue = null
+  }
   if (multipleFiles) {
-    syncSelect($('selFile'), fileOptions, p.fileValue, !!p.fileDisabled)
-    const selected = fileOptions.find(opt => String(opt.value) === String(p.fileValue))
+    const fileValue = pendingFileValue !== null ? pendingFileValue : (p ? p.fileValue : '')
+    syncSelect($('selFile'), fileOptions, fileValue, !!p.fileDisabled)
+    const selected = fileOptions.find(opt => String(opt.value) === String(fileValue))
     $('selFile').title = selected ? selected.text : 'Выбор файла в торренте'
   } else {
     $('selFile').disabled = true
@@ -484,11 +506,8 @@ function renderPlaylist (s) {
   $('plPlay').disabled = !sel
   $('plUp').disabled = !sel || selIndex === 0
   $('plDown').disabled = !sel || selIndex === pl.items.length - 1
-  const selIsActive = !!(sel && pl.mode === 'playlist' && pl.activeId === sel.id && s.playing)
-  $('plRemove').disabled = !sel || selIsActive
-  $('plRemove').title = selIsActive
-    ? 'Нельзя удалить элемент, который сейчас играет'
-    : 'Удалить из плейлиста (Delete)'
+  $('plRemove').disabled = !sel
+  $('plRemove').title = 'Удалить из плейлиста (Delete)'
   $('plClear').disabled = pl.total === 0 && !s.playing
 
   const autoNext = $('optAutoNext')
@@ -1030,6 +1049,9 @@ api.onState(() => { refresh() })
 api.onPlayerAttached(() => {
   attached = true
   pstate = null
+  pendingFileValue = null
+  clearTimeout(pendingFileTimer)
+  pendingFileTimer = null
   $('videoArea').classList.add('playing')
   renderTransport()
   renderStatus()
@@ -1039,6 +1061,9 @@ api.onPlayerAttached(() => {
 api.onPlayerDetached(() => {
   attached = false
   pstate = null
+  pendingFileValue = null
+  clearTimeout(pendingFileTimer)
+  pendingFileTimer = null
   scrubbing = false
   $('videoArea').classList.remove('playing')
   $('seekWrap').style.setProperty('--pct', '0')
@@ -1091,6 +1116,11 @@ api.onEscape(() => {
   else if (compact) toggleCompact()
 })
 
+api.onDeleteSelected(() => {
+  if (dialogOpen || isTypingTarget(document.activeElement)) return
+  removeSelected()
+})
+
 api.onNotice((payload = {}) => {
   showToast(payload.text || '', payload.kind || 'info')
   refresh()
@@ -1130,6 +1160,9 @@ $('tbCompact').addEventListener('click', () => toggleCompact())
 $('tbFullscreen').addEventListener('click', () => toggleFullscreen())
 $('tbSettings').addEventListener('click', () => openSettingsDialog('helper'))
 
+$('bottomBar').addEventListener('pointerdown', () => { if (fullscreen) showFsControls() })
+$('bottomBar').addEventListener('focusin', () => { if (fullscreen) showFsControls() })
+
 // Bottom transport
 $('btnPlayBottom').addEventListener('click', () => playSmart())
 $('btnStopBottom').addEventListener('click', () => { stopPlayback() })
@@ -1163,7 +1196,19 @@ window.addEventListener('pointerup', endVolDrag)
 window.addEventListener('pointercancel', endVolDrag)
 $('vol').addEventListener('change', endVolDrag)
 $('vol').addEventListener('blur', endVolDrag)
-$('selFile').addEventListener('change', () => { cmd('file', $('selFile').value); $('selFile').blur() })
+$('selFile').addEventListener('change', () => {
+  const value = $('selFile').value
+  pendingFileValue = value
+  clearTimeout(pendingFileTimer)
+  pendingFileTimer = setTimeout(() => {
+    pendingFileTimer = null
+    pendingFileValue = null
+    if (state) renderTransport()
+  }, 4000)
+  cmd('file', value)
+  $('selFile').blur()
+  showFsControls()
+})
 $('selAudio').addEventListener('change', () => { cmd('audio', $('selAudio').value); $('selAudio').blur() })
 $('selSub').addEventListener('change', () => { cmd('sub', $('selSub').value); $('selSub').blur() })
 $('selRate').addEventListener('change', () => { cmd('rate', $('selRate').value); $('selRate').blur() })

@@ -312,3 +312,56 @@ test('playlist view reflects active and next item indices', async () => {
   assert.equal(info.index, 1)
   assert.equal(controller.playlistView().nextIndex, 2)
 })
+
+test('removing the playing playlist item keeps playback and continues with the next item', async () => {
+  const { playlist, controller } = setup()
+  await controller.startPlaylist(0)
+  const playingId = playlist.items[0].id
+  const nextId = playlist.items[1].id
+  assert.equal(controller.removePlaylistItem(playingId), true)
+  assert.equal(playlist.length, 2)
+  assert.equal(controller.mode, 'playlist')
+  assert.equal(controller.sessionId, 's1')
+  assert.equal(controller.currentItemId, null)
+  const view = controller.playlistView()
+  assert.equal(view.activeId, null)
+  assert.equal(view.activeIndex, -1)
+  assert.equal(view.nextIndex, 0)
+  assert.deepEqual(controller.preview().next, { title: 'Beta', index: 0 })
+
+  const info = controller.handleEnded()
+  assert.equal(info.finished, false)
+  assert.equal(info.next.title, 'Beta')
+  const result = await controller.advance()
+  assert.equal(result.ok, true)
+  assert.equal(result.index, 0)
+  assert.equal(controller.currentItemId, nextId)
+  assert.equal(controller.sessionId, 's2')
+})
+
+test('removing the detached next item advances to the following one', async () => {
+  const { playlist, controller } = setup()
+  await controller.startPlaylist(0)
+  controller.removePlaylistItem(playlist.items[0].id)
+  const betaId = playlist.items[0].id
+  assert.equal(controller.removePlaylistItem(betaId), true)
+  assert.equal(playlist.length, 1)
+  assert.deepEqual(controller.preview().next, { title: 'Gamma', index: 0 })
+  const info = controller.handleEnded()
+  assert.equal(info.next.title, 'Gamma')
+  const result = await controller.advance()
+  assert.equal(result.ok, true)
+  assert.equal(controller.sessionId, 's2')
+})
+
+test('removing a regular playlist item leaves playback intact', async () => {
+  const { playlist, controller } = setup()
+  await controller.startPlaylist(0)
+  const currentId = playlist.items[0].id
+  const removed = controller.removePlaylistItem(playlist.items[2].id)
+  assert.equal(removed, true)
+  assert.equal(playlist.length, 2)
+  assert.equal(controller.currentItemId, currentId)
+  assert.equal(controller.mode, 'playlist')
+  assert.equal(controller.removePlaylistItem('missing'), false)
+})

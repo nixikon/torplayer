@@ -1077,10 +1077,7 @@ function registerIpc () {
 
   ipcMain.handle('app:playlist-remove', (_event, payload = {}) => {
     const id = String(payload.id || '')
-    if (controller.currentItemId === id && controller.playing) {
-      return { ok: false, error: 'Нельзя удалить элемент, который сейчас играет. Сначала остановите воспроизведение.' }
-    }
-    return { ok: store.playlist.remove(id) }
+    return { ok: controller.removePlaylistItem(id) }
   })
 
   ipcMain.handle('app:playlist-move', (_event, payload = {}) => {
@@ -1248,6 +1245,9 @@ function registerIpc () {
         if (fullscreenMode) setFullscreen(false)
         else if (compactMode) setCompact(false)
         else sendToShell('tp:escape', {})
+        break
+      case 'delete-selected':
+        sendToShell('tp:delete-selected', {})
         break
       default:
         break

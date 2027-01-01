@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('torplayer', {
   getState: () => ipcRenderer.invoke('app:get-state'),
   openMagnet: (magnet) => ipcRenderer.invoke('app:open-magnet', { magnet }),
   addMagnet: (magnet) => ipcRenderer.invoke('app:add-magnet', { magnet }),
+  addMagnets: (magnets) => ipcRenderer.invoke('app:add-magnets', { magnets }),
   addTorrents: (torrents) => ipcRenderer.invoke('app:add-torrents', { torrents }),
   playTorrents: (torrents) => ipcRenderer.invoke('app:play-torrents', { torrents }),
   pickTorrents: (action) => ipcRenderer.invoke('app:pick-torrents', { action }),

@@ -538,6 +538,8 @@ function renderPlaylist (s) {
   if (document.activeElement !== autoNext) autoNext.checked = !!pl.autoNext
   const autoSkip = $('optAutoSkip')
   if (document.activeElement !== autoSkip) autoSkip.checked = !!pl.autoSkip
+  const persist = $('optPersist')
+  if (document.activeElement !== persist) persist.checked = !!pl.persistPlaylist
   const delay = $('optDelay')
   if (document.activeElement !== delay) delay.value = String(pl.delaySec)
 }
@@ -1057,6 +1059,22 @@ function hasFiles (event) {
   return [...(event.dataTransfer?.types || [])].includes('Files')
 }
 
+function hasDraggedText (event) {
+  if (dragPlaylistId) return false
+  if (event.target instanceof Element && event.target.closest('input, textarea, select')) return false
+  const types = [...(event.dataTransfer?.types || [])]
+  return types.includes('text/uri-list') || types.includes('text/plain')
+}
+
+function hasDropPayload (event) {
+  return hasFiles(event) || hasDraggedText(event)
+}
+
+function extractMagnets (text) {
+  const found = String(text || '').match(/magnet:\?[^\s"'<>]+/gi) || []
+  return [...new Set(found)]
+}
+
 function fileToBase64 (file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
@@ -1084,25 +1102,33 @@ async function filesToTorrents (files) {
 }
 
 window.addEventListener('dragenter', (event) => {
-  if (!hasFiles(event)) return
+  if (!hasDropPayload(event)) return
   event.preventDefault()
   $('dropOverlay').hidden = false
 })
 window.addEventListener('dragover', (event) => {
-  if (!hasFiles(event)) return
+  if (!hasDropPayload(event)) return
   event.preventDefault()
   event.dataTransfer.dropEffect = 'copy'
 })
 window.addEventListener('dragleave', (event) => {
-  if (!hasFiles(event)) return
+  if (!hasDropPayload(event)) return
   if (event.relatedTarget === null) $('dropOverlay').hidden = true
 })
 window.addEventListener('drop', async (event) => {
-  if (!hasFiles(event)) return
+  if (!hasDropPayload(event)) return
   event.preventDefault()
   $('dropOverlay').hidden = true
   const files = [...(event.dataTransfer?.files || [])]
-  if (!files.length) return
+  if (!files.length) {
+    const text = event.dataTransfer?.getData('text/uri-list') || event.dataTransfer?.getData('text/plain') || ''
+    const magnets = extractMagnets(text)
+    if (!magnets.length) return
+    const res = await api.addMagnets(magnets)
+    handleResult(res, 'add')
+    refresh()
+    return
+  }
   if (files.length > 100) {
     showToast('Слишком много файлов за один раз (максимум 100)', 'error')
     return
@@ -1382,6 +1408,10 @@ $('optAutoNext').addEventListener('change', async () => {
 })
 $('optAutoSkip').addEventListener('change', async () => {
   await api.playlistSettings({ autoSkip: $('optAutoSkip').checked })
+  refresh()
+})
+$('optPersist').addEventListener('change', async () => {
+  await api.playlistSettings({ persistPlaylist: $('optPersist').checked })
   refresh()
 })
 $('optDelay').addEventListener('change', async () => {

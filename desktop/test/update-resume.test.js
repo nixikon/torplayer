@@ -53,12 +53,13 @@ test('buildResumeSnapshot captures single playback and position', () => {
   const snapshot = buildResumeSnapshot({
     controller: { playing: true, mode: 'single', singleSource: source },
     playlist: new Playlist(),
-    playerState: { currentTime: 123.456, ended: false }
+    playerState: { currentTime: 123.456, ended: false, fileValue: '2' }
   })
   assert.equal(snapshot.version, RESUME_VERSION)
   assert.equal(snapshot.mode, 'single')
   assert.deepEqual(snapshot.source, { kind: 'magnet', magnet: MAGNET_A, name: 'Alpha' })
   assert.equal(snapshot.positionSec, 123.46)
+  assert.equal(snapshot.fileIndex, 2)
 
   const ended = buildResumeSnapshot({
     controller: { playing: true, mode: 'single', singleSource: source },
@@ -106,6 +107,7 @@ test('saveResumeFile and loadResumeFile round-trip once and remove the file', as
   const loaded = loadResumeFile(file)
   assert.equal(loaded.mode, 'single')
   assert.equal(loaded.positionSec, 42.5)
+  assert.equal(loaded.fileIndex, 0)
   assert.equal(loaded.source.magnet, MAGNET_A)
   assert.equal(fs.existsSync(file), false)
   assert.equal(loadResumeFile(file), null)

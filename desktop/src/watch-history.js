@@ -23,6 +23,12 @@ function sourceKey (source) {
   return ''
 }
 
+function watchEntryKey (baseKey, fileIndex = 0) {
+  if (!baseKey) return ''
+  const index = Number.isInteger(Number(fileIndex)) && Number(fileIndex) >= 0 ? Number(fileIndex) : 0
+  return `${baseKey}#file#${index}`
+}
+
 function normalizeEntry (raw) {
   if (!raw || typeof raw !== 'object') return null
   const positionSec = Number(raw.positionSec)
@@ -30,11 +36,14 @@ function normalizeEntry (raw) {
   if (!Number.isFinite(positionSec) || positionSec < 0) return null
   if (!Number.isFinite(durationSec) || durationSec < 0) return null
   const updatedAt = Number.isFinite(Number(raw.updatedAt)) ? Number(raw.updatedAt) : 0
+  const rawFileIndex = Number(raw.fileIndex)
+  const fileIndex = Number.isInteger(rawFileIndex) && rawFileIndex >= 0 ? rawFileIndex : 0
   return {
     positionSec: Math.round(positionSec * 100) / 100,
     durationSec: Math.round(durationSec * 100) / 100,
     title: String(raw.title || '').slice(0, 300),
-    updatedAt
+    updatedAt,
+    fileIndex
   }
 }
 
@@ -80,7 +89,19 @@ class WatchHistory {
     return entry && isResumableEntry(entry) ? { ...entry } : null
   }
 
-  setProgress (key, { positionSec, durationSec = 0, title = '' } = {}) {
+  /** Newest resumable entry for a torrent/magnet across all its video files. */
+  findForSource (baseKey) {
+    if (!baseKey) return null
+    const prefix = `${baseKey}#file#`
+    let best = null
+    for (const [key, entry] of Object.entries(this.entries)) {
+      if (!key.startsWith(prefix) || !isResumableEntry(entry)) continue
+      if (!best || (entry.updatedAt || 0) > (best.updatedAt || 0)) best = { ...entry, key }
+    }
+    return best
+  }
+
+  setProgress (key, { positionSec, durationSec = 0, title = '', fileIndex = 0 } = {}) {
     if (!key) return false
     const position = Number(positionSec)
     const duration = Number(durationSec)
@@ -90,17 +111,20 @@ class WatchHistory {
       const margin = Math.min(END_MARGIN_SEC, Math.max(2, safeDuration * 0.05))
       if (position >= safeDuration - margin) return this.clear(key)
     }
+    const safeFileIndex = Number.isInteger(Number(fileIndex)) && Number(fileIndex) >= 0 ? Number(fileIndex) : 0
     const entry = {
       positionSec: Math.round(position * 100) / 100,
       durationSec: Math.round(safeDuration * 100) / 100,
       title: String(title || '').slice(0, 300),
-      updatedAt: Date.now()
+      updatedAt: Date.now(),
+      fileIndex: safeFileIndex
     }
     const prev = this.entries[key]
     if (prev &&
         prev.positionSec === entry.positionSec &&
         prev.durationSec === entry.durationSec &&
-        prev.title === entry.title) {
+        prev.title === entry.title &&
+        prev.fileIndex === entry.fileIndex) {
       return false
     }
     this.entries[key] = entry
@@ -162,6 +186,7 @@ class WatchHistory {
 module.exports = {
   WatchHistory,
   sourceKey,
+  watchEntryKey,
   isResumableEntry,
   MIN_RESUME_SEC,
   HISTORY_VERSION

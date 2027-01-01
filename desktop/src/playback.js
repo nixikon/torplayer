@@ -32,7 +32,47 @@ class PlaybackController {
     this.detachedNextId = null
     this.singleTitle = ''
     this.singleSource = null
+    this.files = []
+    this.currentFileIndex = null
     this.transitioning = 0
+  }
+
+  _playableFiles () {
+    const files = Array.isArray(this.files) ? this.files : []
+    const videos = files.filter(file => file.isVideo)
+    const audios = files.filter(file => file.isAudio)
+    const pool = videos.length ? videos : audios
+    return pool.slice().sort((a, b) => Number(a.index) - Number(b.index))
+  }
+
+  _nextFile () {
+    const pool = this._playableFiles()
+    if (pool.length < 2) return null
+    const current = Number(this.currentFileIndex)
+    const pos = pool.findIndex(file => Number(file.index) === current)
+    if (pos < 0) return null
+    return pool[pos + 1] || null
+  }
+
+  setCurrentFileIndex (index) {
+    const n = Number(index)
+    if (!Number.isInteger(n) || n < 0) return false
+    this.currentFileIndex = n
+    return true
+  }
+
+  _switchToFile (file) {
+    if (!file || !this.sessionId) return null
+    if (typeof this.windows.switchPlayerFile !== 'function') return null
+    this.currentFileIndex = Number(file.index)
+    this.windows.switchPlayerFile(this.currentFileIndex)
+    this._emit()
+    return {
+      ok: true,
+      fileSwitch: true,
+      fileIndex: this.currentFileIndex,
+      title: file.name || file.path || `Файл ${this.currentFileIndex + 1}`
+    }
   }
 
   get playing () {
@@ -74,6 +114,7 @@ class PlaybackController {
       autoNext: this.playlist.autoNext,
       autoSkip: this.playlist.autoSkip,
       delaySec: this.playlist.delaySec,
+      persistPlaylist: !!this.playlist.persistPlaylist,
       mode: this.mode || 'idle',
       activeId: this.currentItemId,
       activeIndex,
@@ -151,6 +192,10 @@ class PlaybackController {
       this.sessionId = created.session.id
       this.currentItemId = null
       this.singleSource = { ...source }
+      this.files = Array.isArray(created.session.files) ? created.session.files : []
+      this.currentFileIndex = Number.isInteger(Number(created.session.selectedFileIndex))
+        ? Number(created.session.selectedFileIndex)
+        : null
       this.singleTitle = pickTitle(created.session, source.name)
       this.windows.openPlayer(created.playerUrl, { title: this.singleTitle })
       this._emit()
@@ -185,6 +230,10 @@ class PlaybackController {
         throw err
       }
       this.sessionId = created.session.id
+      this.files = Array.isArray(created.session.files) ? created.session.files : []
+      this.currentFileIndex = Number.isInteger(Number(created.session.selectedFileIndex))
+        ? Number(created.session.selectedFileIndex)
+        : null
       const title = pickTitle(created.session, item.name)
       this.windows.openPlayer(created.playerUrl, { title })
       this._emit()
@@ -269,6 +318,21 @@ class PlaybackController {
       delaySec: this.playlist.delaySec,
       finished: false
     }
+    const nextFile = this._nextFile()
+    if (nextFile) {
+      const playlistIndex = this.mode === 'playlist' && this.currentItemId
+        ? this.playlist.indexOf(this.currentItemId)
+        : -1
+      info.index = playlistIndex
+      info.next = {
+        title: nextFile.name || nextFile.path || `Файл ${Number(nextFile.index) + 1}`,
+        kind: 'file',
+        fileIndex: Number(nextFile.index)
+      }
+      this._emit()
+      this._save()
+      return info
+    }
     if (this.mode !== 'playlist') return info
     const index = this.currentItemId ? this.playlist.indexOf(this.currentItemId) : -1
     const current = this.playlist.at(index)
@@ -306,6 +370,19 @@ class PlaybackController {
       delaySec: this.playlist.delaySec,
       finished: false
     }
+    const nextFile = this._nextFile()
+    if (nextFile) {
+      const playlistIndex = this.mode === 'playlist' && this.currentItemId
+        ? this.playlist.indexOf(this.currentItemId)
+        : -1
+      info.index = playlistIndex
+      info.next = {
+        title: nextFile.name || nextFile.path || `Файл ${Number(nextFile.index) + 1}`,
+        kind: 'file',
+        fileIndex: Number(nextFile.index)
+      }
+      return info
+    }
     if (this.mode !== 'playlist') return info
     const index = this.currentItemId ? this.playlist.indexOf(this.currentItemId) : -1
     if (index < 0 && !this.detachedNextId) return info
@@ -317,8 +394,13 @@ class PlaybackController {
     return info
   }
 
-  /** Advance to the next playlist item (countdown over, "next" button, skip). */
+  /** Advance to the next file in the torrent or the next playlist item. */
   async advance () {
+    const nextFile = this._nextFile()
+    if (nextFile) {
+      const switched = this._switchToFile(nextFile)
+      if (switched) return switched
+    }
     if (this.mode !== 'playlist') {
       return { ok: false, error: 'Плейлист не активен', exhausted: false }
     }
@@ -376,6 +458,8 @@ class PlaybackController {
     this.detachedNextId = null
     this.singleTitle = ''
     this.singleSource = null
+    this.files = []
+    this.currentFileIndex = null
     this.playlist.resetPlaying()
     try {
       if (sessionId) {
@@ -407,6 +491,13 @@ class PlaybackController {
   /** Called while reading helper status: detect a session replaced elsewhere. */
   syncWithActive (active) {
     if (this.transitioning > 0) return
+    if (active && this.sessionId && active.id === this.sessionId) {
+      if (Array.isArray(active.files) && active.files.length) this.files = active.files
+      const selected = Number(active.selectedFileIndex)
+      if (active.selectedFileIndex !== null && active.selectedFileIndex !== undefined && Number.isInteger(selected)) {
+        this.currentFileIndex = selected
+      }
+    }
     if (this.mode && this.sessionId && (!active || active.id !== this.sessionId)) {
       this.log.info?.('[playback] active session changed externally; leaving playback mode')
       this.mode = null
@@ -415,6 +506,8 @@ class PlaybackController {
       this.detachedNextId = null
       this.singleTitle = ''
       this.singleSource = null
+      this.files = []
+      this.currentFileIndex = null
       this.playlist.resetPlaying()
       this._emit()
       this._save()

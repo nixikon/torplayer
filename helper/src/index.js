@@ -732,6 +732,11 @@ async function runTranscodeSocket (ws, { session, fileIndex, url }) {
     ws,
     encoder: copyVideo ? 'copy' : videoEncoder,
     fallback,
+    onFallback: (failedEncoder, fallbackEncoder) => {
+      if (preferredEncoder !== failedEncoder) return
+      preferredEncoder = fallbackEncoder
+      log.warn(`[media] ${failedEncoder} failed at runtime; switching to ${fallbackEncoder} for this helper session`)
+    },
     log
   })
   session.transcode = transcode

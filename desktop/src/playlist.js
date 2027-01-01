@@ -79,11 +79,12 @@ function cleanStatus (status) {
 }
 
 class Playlist {
-  constructor ({ delaySec = DEFAULT_DELAY_SEC, autoNext = true, autoSkip = false, onChange = null } = {}) {
+  constructor ({ delaySec = DEFAULT_DELAY_SEC, autoNext = true, autoSkip = false, persistPlaylist = false, onChange = null } = {}) {
     this.items = []
     this.delaySec = clampDelaySec(delaySec)
     this.autoNext = autoNext !== false
     this.autoSkip = autoSkip === true
+    this.persistPlaylist = persistPlaylist === true
     this._keys = new Set()
     this._onChange = typeof onChange === 'function' ? onChange : null
   }
@@ -243,23 +244,70 @@ class Playlist {
     return this.autoSkip
   }
 
-  // Only settings are persisted. Playlist items live for the current app
-  // session and must not reappear after a restart.
-  toJSON () {
+  setPersistPlaylist (value) {
+    const next = value === true
+    if (next !== this.persistPlaylist) {
+      this.persistPlaylist = next
+      this._changed()
+    }
+    return this.persistPlaylist
+  }
+
+  _serializeItem (item) {
+    const status = item.status === 'done' || item.status === 'error' ? item.status : 'idle'
+    if (item.kind === 'magnet') {
+      return { kind: 'magnet', magnet: item.magnet, status, error: item.error || '' }
+    }
     return {
-      version: 2,
-      delaySec: this.delaySec,
-      autoNext: this.autoNext,
-      autoSkip: this.autoSkip
+      kind: 'torrent',
+      torrentBase64: item.torrentBase64,
+      name: item.name,
+      status,
+      error: item.error || ''
     }
   }
 
+  // Only settings are persisted normally. When persistPlaylist is enabled the
+  // queue items are stored too; "playing" status is never restored.
+  toJSON () {
+    const data = {
+      version: 3,
+      delaySec: this.delaySec,
+      autoNext: this.autoNext,
+      autoSkip: this.autoSkip,
+      persistPlaylist: this.persistPlaylist
+    }
+    if (this.persistPlaylist) {
+      data.items = this.items.map(item => this._serializeItem(item))
+    }
+    return data
+  }
+
   static fromJSON (data = {}) {
-    return new Playlist({
+    const playlist = new Playlist({
       delaySec: data && data.delaySec,
       autoNext: !data || data.autoNext !== false,
-      autoSkip: !!(data && data.autoSkip)
+      autoSkip: !!(data && data.autoSkip),
+      persistPlaylist: !!(data && data.persistPlaylist)
     })
+    if (playlist.persistPlaylist && data && Array.isArray(data.items)) {
+      for (const raw of data.items.slice(0, MAX_ITEMS)) {
+        if (!raw || typeof raw !== 'object') continue
+        try {
+          const result = raw.kind === 'magnet'
+            ? playlist.addMagnet(raw.magnet)
+            : raw.kind === 'torrent'
+              ? playlist.addTorrent(raw.torrentBase64, raw.name)
+              : null
+          if (!result?.item) continue
+          if (raw.status === 'done' || raw.status === 'error') {
+            result.item.status = raw.status
+            result.item.error = raw.status === 'error' ? String(raw.error || 'Ошибка') : ''
+          }
+        } catch {}
+      }
+    }
+    return playlist
   }
 }
 

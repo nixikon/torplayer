@@ -39,7 +39,7 @@ const REPLACEMENT = [
 ].join('\n            ')
 
 const PORTABLE_RELATIVE = path.join('node_modules', 'app-builder-lib', 'templates', 'nsis', 'portable.nsi')
-const PORTABLE_MARKER = 'TorPlayer patch: stable extraction'
+const PORTABLE_MARKER = 'TorPlayer patch: stable extraction v2'
 
 const PORTABLE_SOURCE = `!include "common.nsh"
 !include "extractAppPackage.nsh"
@@ -73,7 +73,7 @@ Section
     HideWindow
   !endif
 
-  ; TorPlayer patch: stable extraction folder. Windows Firewall rules match
+  ; TorPlayer patch: stable extraction folder (v2). Windows Firewall rules match
   ; the program path, so a random temp path asked for access on every launch.
   StrCpy $INSTDIR "$LOCALAPPDATA\\TorPlayer\\app"
   CreateDirectory "$LOCALAPPDATA\\TorPlayer"
@@ -85,6 +85,9 @@ Section
   StrCmp $R1 "-1" second_launch lock_acquired
 
 second_launch:
+  !ifdef SPLASH_IMAGE
+    BgImage::Destroy
+  !endif
   ; Another launcher owns the folder. Wait for its extracted app, then run
   ; that copy: Electron's single-instance lock forwards our arguments and
   ; exits, without touching the files of the first instance.

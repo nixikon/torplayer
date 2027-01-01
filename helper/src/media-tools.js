@@ -56,6 +56,24 @@ const VIDEO_ENCODER_ARGS = {
   libx264: ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p', '-profile:v', 'high', '-threads', '0']
 }
 
+function probeHardwareEncoder (binary, encoder) {
+  try {
+    const result = spawnSync(binary, [
+      '-hide_banner', '-loglevel', 'error', '-nostdin',
+      '-f', 'lavfi', '-i', 'color=c=black:s=64x64:d=0.2',
+      '-frames:v', '3', '-pix_fmt', 'yuv420p',
+      '-c:v', encoder, '-f', 'null', '-'
+    ], {
+      windowsHide: true,
+      timeout: 6000,
+      stdio: 'ignore'
+    })
+    return result.status === 0
+  } catch {
+    return false
+  }
+}
+
 export function detectVideoEncoders (binary = FFMPEG) {
   const available = {
     libx264: false,
@@ -77,6 +95,12 @@ export function detectVideoEncoders (binary = FFMPEG) {
     }
   } catch {
     // An old/broken binary just falls back to software encoding.
+  }
+  // `-encoders` lists hardware encoders even when the GPU/driver cannot open
+  // them (e.g. NVENC API mismatch). Run a tiny real encode so auto never picks
+  // an encoder that fails on every seek and has to fall back to x264.
+  for (const encoder of ['h264_nvenc', 'h264_qsv', 'h264_amf']) {
+    if (available[encoder]) available[encoder] = probeHardwareEncoder(binary, encoder)
   }
   return available
 }

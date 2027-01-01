@@ -4,6 +4,11 @@ const $ = (id) => document.getElementById(id)
 const sessionId = location.pathname.split('/').filter(Boolean).pop()
 const startParam = Number(new URLSearchParams(location.search).get('start'))
 let initialStartSec = Number.isFinite(startParam) && startParam > 0 ? startParam : 0
+const fileParamRaw = new URLSearchParams(location.search).get('file')
+const fileParamNum = Number(fileParamRaw)
+let initialFileIndex = fileParamRaw !== null && fileParamRaw !== '' && Number.isInteger(fileParamNum) && fileParamNum >= 0
+  ? fileParamNum
+  : null
 
 const video = $('video')
 const app = $('app')
@@ -112,7 +117,17 @@ let bufferedKey = ''
 
 function loadPrefs () {
   try {
-    const raw = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}')
+    let raw = null
+    const desktopPrefs = window.torplayerPrefs?.get?.()
+    if (desktopPrefs && typeof desktopPrefs === 'object' && Object.keys(desktopPrefs).length) {
+      raw = desktopPrefs
+    } else {
+      raw = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}')
+      if (raw && typeof raw === 'object' && Object.keys(raw).length) {
+        try { window.torplayerPrefs?.set?.({ ...prefs, ...raw }) } catch {}
+      }
+    }
+    raw = raw && typeof raw === 'object' ? raw : {}
     if (Number.isFinite(Number(raw.volume))) prefs.volume = Math.min(3, Math.max(0, Number(raw.volume)))
     prefs.muted = !!raw.muted
     if (Number.isFinite(Number(raw.rate)) && Number(raw.rate) >= 0.25 && Number(raw.rate) <= 4) prefs.rate = Number(raw.rate)
@@ -126,7 +141,13 @@ function loadPrefs () {
 }
 
 function savePrefs () {
-  try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)) } catch {}
+  try {
+    if (window.torplayerPrefs?.set) {
+      window.torplayerPrefs.set({ ...prefs })
+      return
+    }
+    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs))
+  } catch {}
 }
 
 function savePref (key, value) {
@@ -1478,6 +1499,13 @@ function renderStats () {
 
 function renderSession () {
   if (!session) return
+  if (initialFileIndex !== null && Array.isArray(session.files) && session.files.length) {
+    if (session.files.some(file => file.index === initialFileIndex)) {
+      selectedFileOverride = { sessionId: session.id, index: initialFileIndex }
+      session.selectedFileIndex = initialFileIndex
+    }
+    initialFileIndex = null
+  }
   title.textContent = `${session.name || 'Торрент'}${session.infoHash ? ` · ${session.infoHash.slice(0, 8)}` : ''}`
   document.title = `${session.name || 'TorPlayer'} — TorPlayer`
   renderFiles()

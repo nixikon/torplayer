@@ -48,9 +48,9 @@ class AppStore {
     try {
       fs.mkdirSync(path.dirname(this.file), { recursive: true })
       const payload = {
-        version: 2,
-        // Playlist items are intentionally not persisted: the playlist starts
-        // empty after every app restart, while its settings survive.
+        version: 3,
+        // Settings always persist. Items are included only when the user
+        // enables "Сохранять плейлист между запусками".
         playlist: this.playlist.toJSON(),
         windowBounds: this.windowBounds
       }

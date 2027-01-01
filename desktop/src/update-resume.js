@@ -48,9 +48,17 @@ function serializeSource (source) {
  * Captures the playback state right before an update restart. Returns null
  * when nothing is playing (then the next launch starts with an empty window).
  */
+function resumeFileIndex (playerState) {
+  const raw = playerState?.fileValue
+  if (raw === undefined || raw === null || raw === '') return 0
+  const n = Number(raw)
+  return Number.isInteger(n) && n >= 0 ? n : 0
+}
+
 function buildResumeSnapshot ({ controller, playlist, playerState } = {}) {
   if (!controller || !controller.playing) return null
   const positionSec = normalizePosition(playerState?.ended ? 0 : playerState?.currentTime)
+  const fileIndex = resumeFileIndex(playerState)
   if (controller.mode === 'single') {
     const source = serializeSource(controller.singleSource)
     if (!source) return null
@@ -59,7 +67,8 @@ function buildResumeSnapshot ({ controller, playlist, playerState } = {}) {
       savedAt: Date.now(),
       mode: 'single',
       source,
-      positionSec
+      positionSec,
+      fileIndex
     }
   }
   if (controller.mode === 'playlist') {
@@ -80,7 +89,8 @@ function buildResumeSnapshot ({ controller, playlist, playerState } = {}) {
       mode: 'playlist',
       items: serialized,
       activeIndex,
-      positionSec
+      positionSec,
+      fileIndex
     }
   }
   return null
@@ -90,10 +100,12 @@ function normalizeResumePayload (raw) {
   if (!raw || typeof raw !== 'object' || raw.version !== RESUME_VERSION) return null
   const savedAt = Number.isFinite(Number(raw.savedAt)) ? Number(raw.savedAt) : 0
   const positionSec = normalizePosition(raw.positionSec)
+  const rawFileIndex = Number(raw.fileIndex)
+  const fileIndex = Number.isInteger(rawFileIndex) && rawFileIndex >= 0 ? rawFileIndex : 0
   if (raw.mode === 'single') {
     const source = serializeSource(raw.source)
     if (!source) return null
-    return { version: RESUME_VERSION, savedAt, mode: 'single', source, positionSec }
+    return { version: RESUME_VERSION, savedAt, mode: 'single', source, positionSec, fileIndex }
   }
   if (raw.mode === 'playlist') {
     if (!Array.isArray(raw.items) || !raw.items.length || raw.items.length > MAX_ITEMS) return null
@@ -111,7 +123,8 @@ function normalizeResumePayload (raw) {
       mode: 'playlist',
       items,
       activeIndex,
-      positionSec
+      positionSec,
+      fileIndex
     }
   }
   return null

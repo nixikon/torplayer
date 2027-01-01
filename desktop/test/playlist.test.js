@@ -161,6 +161,28 @@ test('fromJSON ignores legacy saved items and clamps settings', () => {
   assert.equal(restored.length, 0)
 })
 
+test('persistPlaylist saves and restores queue items without playing status', () => {
+  const torrent = makeTorrentBase64()
+  const playlist = new Playlist({ persistPlaylist: true, delaySec: 7 })
+  const a = playlist.addMagnet(MAGNET_A).item
+  const b = playlist.addTorrent(torrent, 'episode.torrent').item
+  playlist.setStatus(a.id, 'done')
+  playlist.setStatus(b.id, 'playing')
+  const json = playlist.toJSON()
+  assert.equal(json.persistPlaylist, true)
+  assert.equal(json.items.length, 2)
+
+  const restored = Playlist.fromJSON(JSON.parse(JSON.stringify(json)))
+  assert.equal(restored.persistPlaylist, true)
+  assert.equal(restored.delaySec, 7)
+  assert.equal(restored.length, 2)
+  assert.equal(restored.items[0].kind, 'magnet')
+  assert.equal(restored.items[0].status, 'done')
+  assert.equal(restored.items[1].kind, 'torrent')
+  assert.equal(restored.items[1].name, 'episode.torrent')
+  assert.equal(restored.items[1].status, 'idle')
+})
+
 test('settings changes notify and clamp', () => {
   let changes = 0
   const playlist = new Playlist({ onChange: () => { changes++ } })

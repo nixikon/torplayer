@@ -63,6 +63,7 @@
           <label class="num">через <input type="number" id="optDelay" min="0" max="30" step="1" value="5"> с</label>
           <button id="plClear" type="button" title="Очистить плейлист" disabled>Очистить</button>
           <label class="chk chk-wide"><input type="checkbox" id="optAutoSkip"> Пропускать недоступные элементы</label>
+          <label class="chk chk-wide"><input type="checkbox" id="optPersist"> Сохранять плейлист между запусками</label>
         </div>
       </aside>
     </div>
@@ -122,7 +123,7 @@
   </div>
 
   <!-- Drag & drop overlay -->
-  <div class="drop" id="dropOverlay" hidden><div class="drop-inner">Отпустите .torrent — добавить в плейлист</div></div>
+  <div class="drop" id="dropOverlay" hidden><div class="drop-inner">Отпустите .torrent или magnet — добавить в плейлист</div></div>
 
   <!-- Toasts -->
   <div class="toasts" id="toasts"></div>

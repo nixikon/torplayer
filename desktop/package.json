@@ -1,7 +1,7 @@
 {
   "name": "torplayer-desktop",
   "productName": "TorPlayer",
-  "version": "0.0.8",
+  "version": "0.0.9",
   "private": true,
   "description": "TorPlayer — портативный торрент-плеер для Windows (Electron-оболочка, плейлист, автообновление)",
   "main": "src/main.js",
@@ -51,7 +51,8 @@
       ]
     },
     "portable": {
-      "artifactName": "torplayer.exe"
+      "artifactName": "torplayer.exe",
+      "splashImage": "build/splash.bmp"
     }
   }
 }

@@ -65,6 +65,11 @@ class FakeWindows {
     this.titles.push(title)
   }
 
+  switchPlayerFile (index) {
+    this.switchedFiles = this.switchedFiles || []
+    this.switchedFiles.push(index)
+  }
+
   closePlayerWindow () {
     this.playerClosed++
   }
@@ -114,6 +119,54 @@ test('playSingle opens the player and leaves the playlist untouched', async () =
   assert.equal(windows.playerClosed, 1)
   assert.equal(windows.homeShown, 1)
   assert.deepEqual(helper.deleted, ['/api/sessions/s1'])
+})
+
+test('multi-file torrent auto-advances to the next video file in the same session', async () => {
+  const { windows, controller, helper } = setup({ items: [] })
+  await controller.playSingle({ kind: 'magnet', magnet: MAGNET_A, name: 'Season pack' })
+  controller.files = [
+    { index: 0, name: 'Episode 1.mkv', isVideo: true, isAudio: false },
+    { index: 1, name: 'Episode 2.mkv', isVideo: true, isAudio: false }
+  ]
+  controller.currentFileIndex = 0
+
+  const ended = controller.handleEnded()
+  assert.equal(ended.next.kind, 'file')
+  assert.equal(ended.next.fileIndex, 1)
+  assert.equal(ended.next.title, 'Episode 2.mkv')
+  assert.equal(controller.preview().next.fileIndex, 1)
+
+  const advanced = await controller.advance()
+  assert.equal(advanced.ok, true)
+  assert.equal(advanced.fileSwitch, true)
+  assert.deepEqual(windows.switchedFiles, [1])
+
+  controller.currentFileIndex = 1
+  const lastEnded = controller.handleEnded()
+  assert.equal(lastEnded.next, null)
+  assert.equal(helper.deleted.includes('/api/sessions/s1'), false)
+})
+
+test('playlist multi-file item advances files before moving to the next torrent', async () => {
+  const { playlist, windows, controller } = setup({ items: [MAGNET_A, MAGNET_B] })
+  await controller.startPlaylist(0)
+  controller.files = [
+    { index: 0, name: 'Ep1.mkv', isVideo: true, isAudio: false },
+    { index: 1, name: 'Ep2.mkv', isVideo: true, isAudio: false }
+  ]
+  controller.currentFileIndex = 0
+
+  const ended = controller.handleEnded()
+  assert.equal(ended.next.kind, 'file')
+  assert.equal(playlist.items[0].status, 'playing')
+
+  await controller.advance()
+  assert.deepEqual(windows.switchedFiles, [1])
+  controller.files = []
+  controller.currentFileIndex = 1
+  const lastEnded = controller.handleEnded()
+  assert.equal(lastEnded.next.kind, undefined)
+  assert.equal(playlist.items[0].status, 'done')
 })
 
 test('playSingle replaces the .torrent file name with the real video name once known', async () => {

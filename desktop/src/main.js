@@ -40,7 +40,7 @@ const {
   loadResumeFile,
   clearResumeFile
 } = require('./update-resume.js')
-const { WatchHistory, sourceKey } = require('./watch-history.js')
+const { WatchHistory, sourceKey, watchEntryKey } = require('./watch-history.js')
 
 const APP_ID = 'ru.torplayer.desktop'
 const APP_TITLE = 'TorPlayer'
@@ -93,12 +93,51 @@ let playlistVisible = true
 let updater = null
 let updaterNotifiedVersion = ''
 let updaterDismissedVersion = ''
+let updaterPendingPromptVersion = ''
 // Set while restoring playback after an update; consumed by attachPlayer()
 // once and appended to the player URL as ?start=<seconds>.
 let pendingResumeStart = 0
+let pendingResumeFile = null
 let watchHistory = null
 let activeWatchKey = ''
 let pendingResumePrompt = null
+let playerPrefs = {}
+
+function loadPlayerPrefs () {
+  try {
+    const raw = JSON.parse(fs.readFileSync(paths.playerPrefsFile(), 'utf8'))
+    playerPrefs = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
+  } catch {
+    playerPrefs = {}
+  }
+}
+
+function sanitizePlayerPrefs (raw = {}) {
+  const next = {}
+  if (raw.volume !== undefined && Number.isFinite(Number(raw.volume))) {
+    next.volume = Math.min(3, Math.max(0, Number(raw.volume)))
+  }
+  if (raw.muted !== undefined) next.muted = !!raw.muted
+  if (raw.rate !== undefined && Number.isFinite(Number(raw.rate))) {
+    next.rate = Math.min(4, Math.max(0.25, Number(raw.rate)))
+  }
+  if (typeof raw.subtitleName === 'string') next.subtitleName = raw.subtitleName.slice(0, 300)
+  if (typeof raw.audioLanguage === 'string') next.audioLanguage = raw.audioLanguage.slice(0, 32)
+  if (raw.leveler !== undefined) next.leveler = !!raw.leveler
+  return next
+}
+
+function savePlayerPrefs () {
+  try {
+    const file = paths.playerPrefsFile()
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    const tmp = `${file}.tmp`
+    fs.writeFileSync(tmp, JSON.stringify(playerPrefs, null, 2))
+    fs.renameSync(tmp, file)
+  } catch (err) {
+    console.warn('[player-prefs] cannot save:', err.message)
+  }
+}
 
 function currentWatchKey () {
   if (!controller?.playing) return ''
@@ -110,24 +149,39 @@ function currentWatchKey () {
   return ''
 }
 
+function snapshotFileIndex (snapshot) {
+  const raw = snapshot?.fileValue
+  if (raw === undefined || raw === null || raw === '') return 0
+  const n = Number(raw)
+  return Number.isInteger(n) && n >= 0 ? n : 0
+}
+
 function updateWatchProgress (snapshot) {
   if (!watchHistory || !activeWatchKey || !snapshot) return
+  const fileIndex = snapshotFileIndex(snapshot)
+  const key = watchEntryKey(activeWatchKey, fileIndex)
   if (snapshot.ended) {
-    watchHistory.clear(activeWatchKey)
+    watchHistory.clear(key)
     return
   }
   const position = Number(snapshot.currentTime)
   const duration = Number(snapshot.duration)
   if (!Number.isFinite(position) || position < 1) return
-  watchHistory.setProgress(activeWatchKey, {
+  watchHistory.setProgress(key, {
     positionSec: position,
     durationSec: Number.isFinite(duration) && duration > 0 ? duration : 0,
-    title: playerTitle || snapshot.title || ''
+    title: playerTitle || snapshot.title || '',
+    fileIndex
   })
 }
 
 function promptResume ({ key, name, entry, run }) {
-  pendingResumePrompt = { key, positionSec: entry.positionSec, run }
+  pendingResumePrompt = {
+    key,
+    positionSec: entry.positionSec,
+    fileIndex: Number.isInteger(Number(entry.fileIndex)) && Number(entry.fileIndex) >= 0 ? Number(entry.fileIndex) : 0,
+    run
+  }
   showMainWindow()
   sendToShell('tp:open-dialog', {
     name: 'resume',
@@ -395,6 +449,11 @@ function attachPlayer (url, { title } = {}) {
     pendingResumeStart = 0
     targetUrl += `${targetUrl.includes('?') ? '&' : '?'}start=${encodeURIComponent(String(start))}`
   }
+  if (pendingResumeFile !== null) {
+    const fileIndex = pendingResumeFile
+    pendingResumeFile = null
+    targetUrl += `${targetUrl.includes('?') ? '&' : '?'}file=${encodeURIComponent(String(fileIndex))}`
+  }
   playerTitle = title || ''
   activeWatchKey = currentWatchKey()
   lastSnapshot = null
@@ -413,6 +472,7 @@ function detachPlayer () {
   updateWindowTitle()
   sendToShell('tp:player-detached', {})
   rebuildMenuSoon()
+  maybeShowDeferredUpdatePrompt()
 }
 
 function setFullscreen (active) {
@@ -440,6 +500,7 @@ function setFullscreen (active) {
     videoView.webContents.send('tp:fullscreen', { active: fullscreenMode, idle: fullscreenMode && fullscreenIdle })
   }
   rebuildMenuSoon()
+  if (!active) maybeShowDeferredUpdatePrompt()
 }
 
 function setCompact (active) {
@@ -480,6 +541,7 @@ function setCompact (active) {
     videoView.webContents.send('tp:compact', { active: compactMode })
   }
   rebuildMenuSoon()
+  if (!active) maybeShowDeferredUpdatePrompt()
 }
 
 const windowsFacade = {
@@ -492,7 +554,8 @@ const windowsFacade = {
     playerTitle = clean
     updateWindowTitle()
     sendToShell('tp:title', { title: playerTitle })
-  }
+  },
+  switchPlayerFile: (index) => playerCommand('file', String(index))
 }
 
 // ---------------------------------------------------------------------------
@@ -540,14 +603,38 @@ function openUpdateDialog () {
   sendToShell('tp:open-dialog', { name: 'update' })
 }
 
+function canShowUpdateDialogNow () {
+  if (fullscreenMode || compactMode || modalOpen) return false
+  if (controller?.playing && lastSnapshot && !lastSnapshot.paused && !lastSnapshot.ended) return false
+  return true
+}
+
+function maybeShowDeferredUpdatePrompt () {
+  if (!updaterPendingPromptVersion) return
+  if (!canShowUpdateDialogNow()) return
+  const version = updaterPendingPromptVersion
+  updaterPendingPromptVersion = ''
+  if (version === updaterDismissedVersion) return
+  openUpdateDialog()
+}
+
 function handleUpdaterState (snapshot) {
   sendUpdaterState()
   const found = snapshot && ['available', 'ready'].includes(snapshot.status)
-  if (!found || !snapshot.latestVersion) return
+  if (!found || !snapshot.latestVersion) {
+    if (snapshot && snapshot.status === 'up-to-date') updaterPendingPromptVersion = ''
+    return
+  }
   if (snapshot.latestVersion === updaterNotifiedVersion) return
   updaterNotifiedVersion = snapshot.latestVersion
   if (snapshot.latestVersion === updaterDismissedVersion) return
-  openUpdateDialog()
+  if (canShowUpdateDialogNow()) {
+    updaterPendingPromptVersion = ''
+    openUpdateDialog()
+    return
+  }
+  updaterPendingPromptVersion = snapshot.latestVersion
+  sendNotice(`Доступно обновление TorPlayer ${snapshot.latestVersion}. Окно обновления появится на паузе или после остановки воспроизведения.`, 'info')
 }
 
 function menuStateSignature () {
@@ -695,6 +782,12 @@ function rebuildMenu (force = false) {
           checked: !!playlist?.autoSkip,
           click: (item) => { setPlaylistSetting({ autoSkip: item.checked }) }
         },
+        {
+          label: 'Сохранять плейлист',
+          type: 'checkbox',
+          checked: !!playlist?.persistPlaylist,
+          click: (item) => { setPlaylistSetting({ persistPlaylist: item.checked }) }
+        },
         { type: 'separator' },
         {
           label: 'Очистить плейлист',
@@ -819,12 +912,12 @@ async function handlePlaylistSources (resolved, errors, { action = 'add' } = {})
   }
   if (resolved.length === 1) {
     const source = resolved[0]
-    const key = sourceKey(source)
-    const entry = key ? watchHistory?.get(key) : null
+    const baseKey = sourceKey(source)
+    const entry = baseKey ? watchHistory?.findForSource(baseKey) : null
     if (entry) {
       const singleErrors = [...errors]
       promptResume({
-        key,
+        key: entry.key,
         name: source.name,
         entry,
         run: async (startSec) => {
@@ -855,10 +948,10 @@ async function handlePlaylistSources (resolved, errors, { action = 'add' } = {})
     return { ok: false, error: errorSummary(allErrors, 'Не удалось добавить: ') || 'Не удалось добавить торренты', added: 0, duplicates: 0, errors: [] }
   }
   const index = store.playlist.indexOf(first.id)
-  const entry = watchHistory?.get(first.key)
+  const entry = watchHistory?.findForSource(first.key)
   if (entry) {
     promptResume({
-      key: first.key,
+      key: entry.key,
       name: first.name,
       entry,
       run: async (startSec) => {
@@ -994,6 +1087,7 @@ async function restoreAfterUpdate () {
         ? resolveMagnetSource(snapshot.source.magnet)
         : { kind: 'torrent', torrentBase64: snapshot.source.torrentBase64, name: snapshot.source.name }
       pendingResumeStart = snapshot.positionSec
+      pendingResumeFile = snapshot.fileIndex || 0
       await controller.playSingle(source)
       return true
     }
@@ -1005,6 +1099,7 @@ async function restoreAfterUpdate () {
       const activeIndex = Math.min(snapshot.activeIndex, store.playlist.length - 1)
       if (activeIndex < 0) return false
       pendingResumeStart = snapshot.positionSec
+      pendingResumeFile = snapshot.fileIndex || 0
       const result = await controller.startPlaylist(activeIndex)
       if (!result.ok) throw new Error(result.error || 'Не удалось возобновить воспроизведение')
       return true
@@ -1018,6 +1113,7 @@ async function restoreAfterUpdate () {
     return false
   } finally {
     pendingResumeStart = 0
+    pendingResumeFile = null
   }
 }
 
@@ -1042,6 +1138,7 @@ function setPlaylistSetting (patch = {}) {
   if (patch.delaySec !== undefined) store.playlist.setDelaySec(patch.delaySec)
   if (patch.autoNext !== undefined) store.playlist.setAutoNext(!!patch.autoNext)
   if (patch.autoSkip !== undefined) store.playlist.setAutoSkip(!!patch.autoSkip)
+  if (patch.persistPlaylist !== undefined) store.playlist.setPersistPlaylist(!!patch.persistPlaylist)
   broadcastState()
 }
 
@@ -1197,10 +1294,10 @@ function registerIpc () {
     try {
       const source = resolveMagnetSource(payload.magnet)
       const key = sourceKey(source)
-      const entry = key ? watchHistory?.get(key) : null
+      const entry = key ? watchHistory?.findForSource(key) : null
       if (entry) {
         promptResume({
-          key,
+          key: entry.key,
           name: source.name,
           entry,
           run: async (startSec) => {
@@ -1231,6 +1328,19 @@ function registerIpc () {
     } catch (err) {
       return { ok: false, error: err.message || String(err) }
     }
+  })
+
+  ipcMain.handle('app:add-magnets', async (_event, payload = {}) => {
+    const resolved = []
+    const errors = []
+    for (const magnet of Array.isArray(payload.magnets) ? payload.magnets : []) {
+      try {
+        resolved.push(resolveMagnetSource(String(magnet)))
+      } catch (err) {
+        errors.push(err.message || String(err))
+      }
+    }
+    return handlePlaylistSources(resolved, errors, { action: 'add' })
   })
 
   ipcMain.handle('app:add-torrents', async (_event, payload = {}) => {
@@ -1269,10 +1379,10 @@ function registerIpc () {
     const index = payload.index === undefined || payload.index === null ? 0 : Number(payload.index)
     const safeIndex = Number.isInteger(index) && index >= 0 && index < store.playlist.length ? index : 0
     const item = store.playlist.at(safeIndex)
-    const entry = item ? watchHistory?.get(item.key) : null
+    const entry = item ? watchHistory?.findForSource(item.key) : null
     if (entry) {
       promptResume({
-        key: item.key,
+        key: entry.key,
         name: item.name,
         entry,
         run: async (startSec) => {
@@ -1297,10 +1407,13 @@ function registerIpc () {
     if (choice === 'cancel') return { ok: true, canceled: true }
     if (choice === 'restart' && watchHistory) watchHistory.clear(pending.key)
     const startSec = choice === 'resume' ? pending.positionSec : 0
+    pendingResumeFile = pending.fileIndex
     try {
       return await pending.run(startSec)
     } catch (err) {
       return { ok: false, error: err.message || String(err) }
+    } finally {
+      pendingResumeFile = null
     }
   })
 
@@ -1327,7 +1440,8 @@ function registerIpc () {
       ok: true,
       delaySec: store.playlist.delaySec,
       autoNext: store.playlist.autoNext,
-      autoSkip: store.playlist.autoSkip
+      autoSkip: store.playlist.autoSkip,
+      persistPlaylist: store.playlist.persistPlaylist
     }
   })
 
@@ -1434,7 +1548,10 @@ function registerIpc () {
   })
   ipcMain.on('updater:dismiss', (_event, payload = {}) => {
     const version = String(payload.version || '')
-    if (version) updaterDismissedVersion = version
+    if (version) {
+      updaterDismissedVersion = version
+      if (updaterPendingPromptVersion === version) updaterPendingPromptVersion = ''
+    }
   })
 
   // --- shell (renderer) ---
@@ -1460,6 +1577,7 @@ function registerIpc () {
     if (videoView && !videoView.webContents.isDestroyed()) {
       try { videoView.setVisible(!modalOpen) } catch {}
     }
+    if (!modalOpen) maybeShowDeferredUpdatePrompt()
   })
   ipcMain.on('tp:fullscreen-idle', (_event, payload = {}) => {
     fullscreenIdle = fullscreenMode && !!payload.idle
@@ -1472,9 +1590,13 @@ function registerIpc () {
   ipcMain.on('tp:player-state', (event, snapshot) => {
     if (!isPlayerSender(event)) return
     lastSnapshot = snapshot || null
+    if (lastSnapshot && lastSnapshot.fileValue !== '' && lastSnapshot.fileValue !== undefined && lastSnapshot.fileValue !== null) {
+      controller?.setCurrentFileIndex(Number(lastSnapshot.fileValue))
+    }
     updateWatchProgress(lastSnapshot)
     sendToShell('tp:player-state', lastSnapshot)
     rebuildMenuSoon()
+    if (lastSnapshot && (lastSnapshot.paused || lastSnapshot.ended)) maybeShowDeferredUpdatePrompt()
   })
   ipcMain.on('tp:request', (event, payload = {}) => {
     if (!isPlayerSender(event)) return
@@ -1497,6 +1619,14 @@ function registerIpc () {
         break
     }
   })
+  ipcMain.on('player:prefs-get', (event) => {
+    event.returnValue = isPlayerSender(event) ? { ...playerPrefs } : {}
+  })
+  ipcMain.on('player:prefs-set', (event, prefs = {}) => {
+    if (!isPlayerSender(event)) return
+    playerPrefs = sanitizePlayerPrefs(prefs)
+    savePlayerPrefs()
+  })
   ipcMain.on('tp:activity', (event) => {
     if (!isPlayerSender(event)) return
     if (fullscreenMode) sendToShell('tp:activity', {})
@@ -1518,6 +1648,13 @@ function registerIpc () {
         resolved.push({ kind: 'torrent', torrentBase64: decoded.base64, name: cleanTorrentName(torrent?.name) })
       } catch (err) {
         errors.push(`${cleanTorrentName(torrent?.name)}: ${err.message || err}`)
+      }
+    }
+    for (const magnet of Array.isArray(payload.magnets) ? payload.magnets : []) {
+      try {
+        resolved.push(resolveMagnetSource(String(magnet)))
+      } catch (err) {
+        errors.push(err.message || String(err))
       }
     }
     if (!resolved.length && !errors.length) return
@@ -1592,6 +1729,7 @@ async function main () {
 
   store = new AppStore(paths.stateFile()).load()
   watchHistory = new WatchHistory(paths.watchHistoryFile()).load()
+  loadPlayerPrefs()
   store.playlist.setOnChange(() => {
     store.save()
     broadcastState()

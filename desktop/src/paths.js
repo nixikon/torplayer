@@ -49,6 +49,10 @@ function watchHistoryFile () {
   return path.join(desktopDataDir(), 'watch-history.json')
 }
 
+function playerPrefsFile () {
+  return path.join(desktopDataDir(), 'player-prefs.json')
+}
+
 function ensureDir (dir) {
   fs.mkdirSync(dir, { recursive: true })
   return dir
@@ -65,5 +69,6 @@ module.exports = {
   updateLogFile,
   resumeFile,
   watchHistoryFile,
+  playerPrefsFile,
   ensureDir
 }

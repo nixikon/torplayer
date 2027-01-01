@@ -11,7 +11,21 @@
  *   - draws the compact mini-player bar (P) and handles fullscreen hotkeys
  */
 
-const { ipcRenderer, webUtils } = require('electron')
+const { ipcRenderer, webUtils, contextBridge } = require('electron')
+
+let initialPlayerPrefs = {}
+try {
+  const stored = ipcRenderer.sendSync('player:prefs-get')
+  if (stored && typeof stored === 'object') initialPlayerPrefs = stored
+} catch {}
+try {
+  contextBridge.exposeInMainWorld('torplayerPrefs', {
+    get: () => initialPlayerPrefs,
+    set: (prefs) => {
+      try { ipcRenderer.send('player:prefs-set', prefs) } catch {}
+    }
+  })
+} catch {}
 
 // ---------------------------------------------------------------------------
 // State
@@ -247,6 +261,52 @@ html.tp-fs-idle, html.tp-fs-idle * { cursor: none !important; }
   overflow: hidden;
 }
 #tp-mini-progress > div { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #00cd63; }
+#tp-mini-panel {
+  position: fixed;
+  left: 50%;
+  bottom: 54px;
+  z-index: 71;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+  width: min(360px, calc(100% - 16px));
+  padding: 9px 10px;
+  border: 1px solid #2f3647;
+  border-radius: 8px;
+  background: rgba(14, 16, 21, .96);
+  backdrop-filter: blur(6px);
+  color: #eef1f7;
+  font: 12px/1.2 "Segoe UI", system-ui, sans-serif;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .55);
+  transform: translateX(-50%);
+}
+#tp-mini-panel[hidden] { display: none; }
+.tp-mini-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.tp-mini-field > span { color: #8a92a6; font-size: 9.5px; text-transform: uppercase; letter-spacing: .06em; }
+.tp-mini-field select {
+  width: 100%;
+  height: 26px;
+  padding: 1px 4px;
+  border: 1px solid #353c4f;
+  border-radius: 5px;
+  background: #232733;
+  color: #eef1f7;
+  font: inherit;
+  outline: none;
+}
+#tp-mini-leveler {
+  align-self: end;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid #353c4f;
+  border-radius: 5px;
+  background: #232733;
+  color: #eef1f7;
+  font: inherit;
+  cursor: pointer;
+}
+#tp-mini-leveler.active { border-color: #5a6bff; background: #2b36a8; color: #fff; }
+#tp-mini-bar button.tp-mini-settings { border-color: #4a5470; }
 #tp-drop {
   position: fixed;
   inset: 10px;
@@ -306,7 +366,7 @@ function initUi () {
   overlay.hidden = true
   app.appendChild(overlay)
 
-  dragOverlay = el('div', '', 'Отпустите .torrent — добавить в плейлист')
+  dragOverlay = el('div', '', 'Отпустите .torrent или magnet — добавить в плейлист')
   dragOverlay.id = 'tp-drop'
   dragOverlay.hidden = true
   document.body.appendChild(dragOverlay)
@@ -546,10 +606,95 @@ function buildMiniBar () {
   const fill = el('div')
   progress.appendChild(fill)
   const mute = button('🔊', 'Звук (M)', () => clickIfPresent('muteBtn'))
+  const settings = button('⚙', 'Файл, аудио, субтитры, скорость', () => toggleMiniPanel(), 'tp-mini-settings')
   const restore = button('⤢', 'Вернуть обычное окно (P)', () => ipcRenderer.send('tp:request', { type: 'compact-toggle' }))
-  bar.append(play, back, fwd, time, progress, mute, restore)
+  bar.append(play, back, fwd, time, progress, mute, settings, restore)
   document.body.appendChild(bar)
-  miniBar = { root: bar, play, time, fill, mute }
+
+  const panel = el('div')
+  panel.id = 'tp-mini-panel'
+  panel.hidden = true
+  panel.addEventListener('click', (event) => event.stopPropagation())
+  const field = (labelText, tag) => {
+    const wrap = el('label', 'tp-mini-field')
+    wrap.appendChild(el('span', '', labelText))
+    const control = el(tag)
+    wrap.appendChild(control)
+    panel.appendChild(wrap)
+    return control
+  }
+  const file = field('Файл', 'select')
+  const audio = field('Аудио', 'select')
+  const sub = field('Субтитры', 'select')
+  const rate = field('Скорость', 'select')
+  const leveler = el('button', '', 'Выровнять')
+  leveler.id = 'tp-mini-leveler'
+  leveler.type = 'button'
+  leveler.title = 'Выровнять громкость'
+  leveler.addEventListener('click', (event) => {
+    event.stopPropagation()
+    clickIfPresent('levelerBtn')
+    updateMiniBar()
+    syncMiniPanel()
+  })
+  const levelerWrap = el('label', 'tp-mini-field')
+  levelerWrap.appendChild(el('span', '', 'Громкость'))
+  levelerWrap.appendChild(leveler)
+  panel.appendChild(levelerWrap)
+  document.body.appendChild(panel)
+
+  file.addEventListener('change', () => {
+    handleCommand('file', file.value)
+    syncMiniPanel()
+  })
+  audio.addEventListener('change', () => { handleCommand('audio', audio.value); syncMiniPanel() })
+  sub.addEventListener('change', () => { handleCommand('sub', sub.value); syncMiniPanel() })
+  rate.addEventListener('change', () => { handleCommand('rate', rate.value); syncMiniPanel() })
+  for (const select of [file, audio, sub, rate]) {
+    select.addEventListener('pointerdown', (event) => event.stopPropagation())
+  }
+
+  miniBar = { root: bar, play, time, fill, mute, settings, panel, file, audio, sub, rate, leveler }
+}
+
+function toggleMiniPanel () {
+  if (!compactMode || !miniBar) return
+  miniBar.panel.hidden = !miniBar.panel.hidden
+  if (!miniBar.panel.hidden) {
+    syncMiniPanel()
+    showMiniBar()
+  }
+}
+
+function syncMiniPanel () {
+  if (!compactMode || !miniBar) return
+  const syncSelect = (engineId, target, allowSingle = false) => {
+    const source = document.getElementById(engineId)
+    if (!source) return
+    const options = [...source.options].map(option => ({ value: option.value, text: option.textContent }))
+    const unavailable = source.disabled || (!allowSingle && options.length <= 1)
+    const sig = JSON.stringify([options, unavailable])
+    if (target.dataset.sig !== sig) {
+      target.dataset.sig = sig
+      target.replaceChildren()
+      for (const option of options) {
+        const node = el('option', '', option.text)
+        node.value = option.value
+        target.appendChild(node)
+      }
+      target.disabled = unavailable
+    }
+    if (document.activeElement !== target && target.value !== source.value) {
+      target.value = source.value
+    }
+  }
+  syncSelect('fileSelect', miniBar.file, false)
+  syncSelect('audioSelect', miniBar.audio, false)
+  syncSelect('subSelect', miniBar.sub, true)
+  syncSelect('rateSelect', miniBar.rate, true)
+  const active = !!document.getElementById('levelerBtn')?.classList.contains('active')
+  miniBar.leveler.classList.toggle('active', active)
+  miniBar.leveler.textContent = active ? 'Выровнено' : 'Выровнять'
 }
 
 function showMiniBar () {
@@ -558,6 +703,10 @@ function showMiniBar () {
   clearTimeout(miniBarHideTimer)
   miniBarHideTimer = setTimeout(() => {
     if (!compactMode || !miniBar) return
+    if (miniBar.panel && !miniBar.panel.hidden) {
+      showMiniBar()
+      return
+    }
     miniBar.root.classList.add('tp-mini-idle')
   }, 3000)
 }
@@ -573,6 +722,7 @@ function updateMiniBar () {
   const volumeBar = document.getElementById('volumeBar')
   const volume = Number.isFinite(Number(volumeBar?.value)) ? Number(volumeBar.value) : (video ? video.volume : 0)
   miniBar.mute.textContent = video && (video.muted || volume === 0) ? '🔇' : '🔊'
+  if (miniBar.panel && !miniBar.panel.hidden) syncMiniPanel()
 }
 
 function applyCompact (active) {
@@ -582,7 +732,10 @@ function applyCompact (active) {
   clearInterval(miniUpdateTimer)
   miniUpdateTimer = null
   clearTimeout(miniBarHideTimer)
-  if (miniBar) miniBar.root.hidden = !compactMode
+  if (miniBar) {
+    miniBar.root.hidden = !compactMode
+    if (miniBar.panel) miniBar.panel.hidden = true
+  }
   if (compactMode) {
     showMiniBar()
     updateMiniBar()
@@ -688,7 +841,13 @@ window.addEventListener('keydown', (event) => {
 let videoClickTimer = null
 
 function hasDroppedFiles (event) {
-  return [...(event.dataTransfer?.types || [])].includes('Files')
+  const types = [...(event.dataTransfer?.types || [])]
+  return types.includes('Files') || types.includes('text/uri-list') || types.includes('text/plain')
+}
+
+function extractDroppedMagnets (text) {
+  const found = String(text || '').match(/magnet:\?[^\s"'<>]+/gi) || []
+  return [...new Set(found)]
 }
 
 function setDragOverlay (visible) {
@@ -751,12 +910,17 @@ window.addEventListener('drop', (event) => {
   dragDepth = 0
   setDragOverlay(false)
   const files = [...(event.dataTransfer?.files || [])]
-  if (!files.length) return
-  droppedFilesPayload(files).then((payload) => {
-    if (payload.paths.length || payload.torrents.length) {
-      ipcRenderer.send('tp:files-dropped', payload)
-    }
-  }).catch(() => {})
+  if (files.length) {
+    droppedFilesPayload(files).then((payload) => {
+      if (payload.paths.length || payload.torrents.length) {
+        ipcRenderer.send('tp:files-dropped', payload)
+      }
+    }).catch(() => {})
+    return
+  }
+  const text = event.dataTransfer?.getData('text/uri-list') || event.dataTransfer?.getData('text/plain') || ''
+  const magnets = extractDroppedMagnets(text)
+  if (magnets.length) ipcRenderer.send('tp:files-dropped', { magnets })
 }, true)
 
 // Single click on the video/stage toggles playback after the double-click
@@ -906,9 +1070,9 @@ function showCountdown (info) {
   }
   const paint = () => {
     renderOverlay('countdown', {
-      kicker: 'Плейлист · Далее',
+      kicker: info.mode === 'playlist' ? 'Плейлист · Далее' : 'Далее',
       pos: positionLabel(info),
-      title: 'Следующий торрент',
+      title: info.next?.kind === 'file' ? 'Следующий файл' : 'Следующий торрент',
       name: info.next.title,
       subHtml: `Запустится автоматически через <b>${remaining}</b> с`,
       actions: [
@@ -934,9 +1098,9 @@ function showManualNext (info) {
   lastTotal = info.total
   overlayInfo = info
   renderOverlay('manual', {
-    kicker: 'Плейлист · Далее',
+    kicker: info.mode === 'playlist' ? 'Плейлист · Далее' : 'Далее',
     pos: positionLabel(info),
-    title: 'Следующий торрент',
+    title: info.next?.kind === 'file' ? 'Следующий файл' : 'Следующий торрент',
     name: info.next.title,
     sub: 'Автопереход выключен — запустите следующий элемент вручную.',
     actions: [
@@ -1001,7 +1165,12 @@ function reportResult (result) {
     return
   }
   if (result.ok) {
-    // The main process is navigating this view to the next session.
+    // A file switch happens inside the same player page; hide the shell
+    // overlay and let the engine prepare the next file in this torrent.
+    if (result.fileSwitch) {
+      hideOverlay()
+      refreshPlaylistUi().catch(() => {})
+    }
     return
   }
   if (result.exhausted) {
@@ -1051,7 +1220,7 @@ async function onEnded () {
   // playlist:ended also leaves the compact mini player in the main process,
   // so the countdown overlay is shown in the restored window.
   const info = await invoke('playlist:ended')
-  if (!info || info.mode !== 'playlist') return
+  if (!info || (!info.next && info.mode !== 'playlist')) return
   lastTotal = info.total
   overlayInfo = info
   if (overlayMode !== 'idle' && ui && !ui.overlay.hidden) return

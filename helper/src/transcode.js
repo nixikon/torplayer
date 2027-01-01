@@ -20,6 +20,7 @@ export class TranscodeSession {
     ws,
     encoder = 'libx264',
     fallback = null,
+    onFallback = null,
     log = console
   }) {
     this.session = session
@@ -33,6 +34,7 @@ export class TranscodeSession {
     this.ws = ws
     this.encoder = encoder
     this.fallback = fallback
+    this.onFallback = onFallback
     this.fallbackUsed = false
     this.attempt = 0
     this.log = log
@@ -158,6 +160,7 @@ export class TranscodeSession {
       this.fallbackUsed = true
       const { encoder, args } = this.fallback
       this.log.warn?.(`[transcode] ${message}; fallback to ${encoder}`)
+      try { this.onFallback?.(this.encoder, encoder) } catch {}
       this._send({
         type: 'status',
         message: `${videoEncoderLabel(this.encoder)} недоступен, переключаюсь на ${videoEncoderLabel(encoder)}…`

@@ -1259,7 +1259,7 @@ $('seek').addEventListener('change', () => {
 })
 $('vol').addEventListener('pointerdown', () => { volDragging = true })
 $('vol').addEventListener('input', () => {
-  const value = Math.min(2, Math.max(0, Number($('vol').value) || 0))
+  const value = Math.min(3, Math.max(0, Number($('vol').value) || 0))
   $('volLabel').textContent = `${Math.round(value * 100)}%`
   cmd('volume', value)
 })

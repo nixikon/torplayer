@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 
 export const APP_NAME = 'TorPlayer'
-export const APP_VERSION = '0.0.6'
+export const APP_VERSION = '0.0.7'
 export const DEFAULT_PORT = 35765
 export const PORT_SCAN_COUNT = 20
 export const KNOWN_EXTENSION_ID = 'ikmmmboiodbcnkmnadnlebcojiinipeg'

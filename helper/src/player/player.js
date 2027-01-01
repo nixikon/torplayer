@@ -112,7 +112,7 @@ let bufferedKey = ''
 function loadPrefs () {
   try {
     const raw = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}')
-    if (Number.isFinite(Number(raw.volume))) prefs.volume = Math.min(2, Math.max(0, Number(raw.volume)))
+    if (Number.isFinite(Number(raw.volume))) prefs.volume = Math.min(3, Math.max(0, Number(raw.volume)))
     prefs.muted = !!raw.muted
     if (Number.isFinite(Number(raw.rate)) && Number(raw.rate) >= 0.25 && Number(raw.rate) <= 4) prefs.rate = Number(raw.rate)
     if (typeof raw.subtitleName === 'string') prefs.subtitleName = raw.subtitleName
@@ -297,7 +297,7 @@ let audioContext = null
 let audioGain = null
 let audioGraphFailed = false
 let volumeLevel = 1
-const MAX_VOLUME = 2
+const MAX_VOLUME = 3
 
 function resumeAudioContext () {
   if (!audioContext || audioContext.state !== 'suspended') return
@@ -691,7 +691,7 @@ async function openCustomPip () {
       <input class="pip-seek" id="pipSeek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Перемотка">
       <span class="pip-time" id="pipDuration">0:00</span>
       <button type="button" id="pipMute" title="Звук (M), громкость ↑/↓">🔊</button>
-      <input class="pip-volume" id="pipVolume" type="range" min="0" max="2" step="0.01" value="1" aria-label="Громкость">
+      <input class="pip-volume" id="pipVolume" type="range" min="0" max="3" step="0.01" value="1" aria-label="Громкость">
       <button type="button" id="pipClose" class="pip-close" title="Закрыть PiP и вернуть основное окно">✕</button>
     </div>
   `

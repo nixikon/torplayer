@@ -440,7 +440,7 @@ function handleCommand (cmd, value) {
       break
     }
     case 'volume': {
-      const v = Math.min(2, Math.max(0, Number(value) || 0))
+      const v = Math.min(3, Math.max(0, Number(value) || 0))
       const bar = document.getElementById('volumeBar')
       if (bar) {
         bar.value = String(v)
@@ -453,7 +453,7 @@ function handleCommand (cmd, value) {
       const bar = document.getElementById('volumeBar')
       const barVolume = bar ? Number(bar.value) : NaN
       const current = Number.isFinite(barVolume) ? barVolume : (video ? (video.muted ? 0 : video.volume) : 1)
-      const v = Math.min(2, Math.max(0, current + (Number(value) || 0)))
+      const v = Math.min(3, Math.max(0, current + (Number(value) || 0)))
       if (bar) {
         bar.value = String(v)
         bar.dispatchEvent(new Event('input', { bubbles: true }))

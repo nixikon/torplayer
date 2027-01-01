@@ -336,6 +336,8 @@ function buildSnapshot () {
     : (document.getElementById('overlayText')?.textContent || '')
   const message = document.getElementById('message')
   const retry = document.getElementById('retryBtn')
+  const volumeBar = document.getElementById('volumeBar')
+  const barVolume = volumeBar ? Number(volumeBar.value) : NaN
   return {
     title: document.getElementById('title')?.textContent || '',
     mode: (() => {
@@ -348,7 +350,9 @@ function buildSnapshot () {
     duration: Math.round(duration * 100) / 100,
     playedPercent: played,
     bufferedPercent: buffered,
-    volume: video ? (video.muted ? 0 : Math.round(video.volume * 100) / 100) : 1,
+    volume: video
+      ? (video.muted ? 0 : Math.round((Number.isFinite(barVolume) ? barVolume : video.volume) * 100) / 100)
+      : 1,
     muted: video ? !!video.muted : false,
     rate: rate ? rate.value : '1',
     audioOptions: optionsOf(audio),
@@ -435,7 +439,7 @@ function handleCommand (cmd, value) {
       break
     }
     case 'volume': {
-      const v = Math.min(1, Math.max(0, Number(value) || 0))
+      const v = Math.min(2, Math.max(0, Number(value) || 0))
       const bar = document.getElementById('volumeBar')
       if (bar) {
         bar.value = String(v)
@@ -445,9 +449,10 @@ function handleCommand (cmd, value) {
     }
     case 'volume-step': {
       const video = document.getElementById('video')
-      const current = video ? (video.muted ? 0 : video.volume) : 1
-      const v = Math.min(1, Math.max(0, current + (Number(value) || 0)))
       const bar = document.getElementById('volumeBar')
+      const barVolume = bar ? Number(bar.value) : NaN
+      const current = Number.isFinite(barVolume) ? barVolume : (video ? (video.muted ? 0 : video.volume) : 1)
+      const v = Math.min(2, Math.max(0, current + (Number(value) || 0)))
       if (bar) {
         bar.value = String(v)
         bar.dispatchEvent(new Event('input', { bubbles: true }))
@@ -529,7 +534,9 @@ function updateMiniBar () {
   miniBar.play.textContent = video && !video.paused && !video.ended ? '❚❚' : '▶'
   miniBar.time.textContent = `${cur} / ${dur}`
   miniBar.fill.style.width = `${percentOf(document.getElementById('timelinePlayed')?.style.width)}%`
-  miniBar.mute.textContent = video && (video.muted || video.volume === 0) ? '🔇' : '🔊'
+  const volumeBar = document.getElementById('volumeBar')
+  const volume = Number.isFinite(Number(volumeBar?.value)) ? Number(volumeBar.value) : (video ? video.volume : 0)
+  miniBar.mute.textContent = video && (video.muted || volume === 0) ? '🔇' : '🔊'
 }
 
 function applyCompact (active) {

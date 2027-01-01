@@ -110,7 +110,7 @@ let bufferedKey = ''
 function loadPrefs () {
   try {
     const raw = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}')
-    if (Number.isFinite(Number(raw.volume))) prefs.volume = Math.min(1, Math.max(0, Number(raw.volume)))
+    if (Number.isFinite(Number(raw.volume))) prefs.volume = Math.min(2, Math.max(0, Number(raw.volume)))
     prefs.muted = !!raw.muted
     if (Number.isFinite(Number(raw.rate)) && Number(raw.rate) >= 0.25 && Number(raw.rate) <= 4) prefs.rate = Number(raw.rate)
     if (typeof raw.subtitleName === 'string') prefs.subtitleName = raw.subtitleName
@@ -291,9 +291,53 @@ function notifyExtension (type) {
   send()
 }
 
+let audioContext = null
+let audioGain = null
+let audioGraphFailed = false
+let volumeLevel = 1
+const MAX_VOLUME = 2
+
+function resumeAudioContext () {
+  if (!audioContext || audioContext.state !== 'suspended') return
+  audioContext.resume().catch(() => {})
+}
+
+function applyMediaVolume () {
+  if (audioGain) {
+    video.volume = 1
+    audioGain.gain.value = video.muted ? 0 : volumeLevel
+    return
+  }
+  video.volume = Math.min(1, volumeLevel)
+}
+
+function ensureAudioGraph () {
+  if (audioGain) return audioGain
+  if (audioGraphFailed) return null
+  const Ctx = window.AudioContext || window.webkitAudioContext
+  if (!Ctx) {
+    audioGraphFailed = true
+    return null
+  }
+  try {
+    audioContext = audioContext || new Ctx()
+    const source = audioContext.createMediaElementSource(video)
+    audioGain = audioContext.createGain()
+    source.connect(audioGain)
+    audioGain.connect(audioContext.destination)
+  } catch {
+    audioGraphFailed = true
+    audioGain = null
+    return null
+  }
+  resumeAudioContext()
+  applyMediaVolume()
+  return audioGain
+}
+
 function volumeLabel () {
-  if (video.muted || video.volume === 0) return 'Звук выключен'
-  return `Громкость ${Math.round(video.volume * 100)}%`
+  if (video.muted || volumeLevel === 0) return 'Звук выключен'
+  return `Громкость ${Math.round(volumeLevel * 100)}%`
 }
 
 function fullscreenActive () {
@@ -430,14 +474,14 @@ function updateTimeline () {
 }
 
 function updateVolumeUI () {
-  const volume = video.muted ? 0 : video.volume
+  const volume = video.muted ? 0 : volumeLevel
   volumeBar.value = String(volume)
   muteBtn.textContent = volume === 0 ? '🔇' : (volume < 0.5 ? '🔉' : '🔊')
   if (pipUi) {
     pipUi.volume.value = String(volume)
     pipUi.mute.textContent = volume === 0 ? '🔇' : (volume < 0.5 ? '🔉' : '🔊')
   }
-  savePref('volume', Math.round(video.volume * 100) / 100)
+  savePref('volume', Math.round(volumeLevel * 100) / 100)
   savePref('muted', !!video.muted)
 }
 
@@ -447,24 +491,28 @@ function updatePlayUI () {
 }
 
 function setVolume (value) {
-  const v = Math.min(1, Math.max(0, Number(value) || 0))
-  video.volume = v
-  if (v > 0) video.muted = false
+  const v = Math.min(MAX_VOLUME, Math.max(0, Number(value) || 0))
+  volumeLevel = v
+  if (v > 1 && !ensureAudioGraph()) volumeLevel = 1
+  if (volumeLevel > 0) video.muted = false
+  applyMediaVolume()
   updateVolumeUI()
 }
 
 function toggleMute () {
-  if (video.muted || video.volume === 0) {
+  if (video.muted || volumeLevel === 0) {
     video.muted = false
-    if (video.volume === 0) video.volume = 1
+    if (volumeLevel === 0) volumeLevel = 1
   } else {
     video.muted = true
   }
+  applyMediaVolume()
   updateVolumeUI()
 }
 
 function togglePlay () {
   if (stopped) return
+  resumeAudioContext()
   if (video.ended && mode === 'remux') {
     // The MediaSource is closed and older parts of the MSE buffer were trimmed,
     // so video.play() would seek to 0 and stall without data. Restart ffmpeg.
@@ -579,7 +627,7 @@ function updatePipUi () {
   pipUi.duration.textContent = formatTime(total)
   pipUi.seek.max = total > 0 ? String(total) : '1'
   if (!pipUi.seeking) pipUi.seek.value = String(Math.min(total || 1, Math.max(0, current)))
-  const volume = video.muted ? 0 : video.volume
+  const volume = video.muted ? 0 : volumeLevel
   pipUi.volume.value = String(volume)
   pipUi.mute.textContent = volume === 0 ? '🔇' : (volume < 0.5 ? '🔉' : '🔊')
 }
@@ -641,7 +689,7 @@ async function openCustomPip () {
       <input class="pip-seek" id="pipSeek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Перемотка">
       <span class="pip-time" id="pipDuration">0:00</span>
       <button type="button" id="pipMute" title="Звук (M), громкость ↑/↓">🔊</button>
-      <input class="pip-volume" id="pipVolume" type="range" min="0" max="1" step="0.01" value="1" aria-label="Громкость">
+      <input class="pip-volume" id="pipVolume" type="range" min="0" max="2" step="0.01" value="1" aria-label="Громкость">
       <button type="button" id="pipClose" class="pip-close" title="Закрыть PiP и вернуть основное окно">✕</button>
     </div>
   `
@@ -1805,12 +1853,12 @@ function handleKeyDown (event) {
   } else if (event.code === 'ArrowUp') {
     event.preventDefault()
     const step = event.shiftKey ? 0.01 : 0.05
-    setVolume((video.muted ? 0 : video.volume) + step)
+    setVolume((video.muted ? 0 : volumeLevel) + step)
     showOsd(volumeLabel())
   } else if (event.code === 'ArrowDown') {
     event.preventDefault()
     const step = event.shiftKey ? 0.01 : 0.05
-    setVolume((video.muted ? 0 : video.volume) - step)
+    setVolume((video.muted ? 0 : volumeLevel) - step)
     showOsd(volumeLabel())
   } else if (event.key === 'f' || event.key === 'F' || event.key === 'а' || event.key === 'А') {
     event.preventDefault()
@@ -1844,8 +1892,13 @@ window.addEventListener('pagehide', () => {
 })
 
 loadPrefs()
-video.volume = prefs.volume
+volumeLevel = prefs.volume
 video.muted = prefs.muted
+if (volumeLevel > 1) ensureAudioGraph()
+applyMediaVolume()
+video.addEventListener('play', resumeAudioContext)
+window.addEventListener('pointerdown', resumeAudioContext, { passive: true })
+window.addEventListener('keydown', resumeAudioContext)
 applyPlaybackRate()
 if (rateSelect) {
   const known = [...rateSelect.options].some(option => Number(option.value) === prefs.rate)

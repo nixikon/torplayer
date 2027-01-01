@@ -8,11 +8,6 @@ const VIDEO_ENCODERS = ['auto', 'nvenc', 'qsv', 'amf', 'libx264']
 const RATES = ['0.5', '0.75', '1', '1.25', '1.5', '2']
 const PREFS_SECTIONS = ['helper', 'buffer', 'advanced', 'updates', 'about']
 
-const ICON_PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l11-7z" fill="currentColor"/></svg>'
-const ICON_PAUSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4.4" height="14" rx="1" fill="currentColor"/><rect x="13.6" y="5" width="4.4" height="14" rx="1" fill="currentColor"/></svg>'
-const ICON_VOL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>'
-const ICON_MUTE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M16.5 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>'
-
 let state = null
 let pstate = null
 let attached = false
@@ -261,7 +256,10 @@ function renderTransport () {
   const showPause = !!(p && !p.paused && !p.ended)
 
   $('btnPlayBottom').disabled = !canPlay
-  $('btnPlayBottom').innerHTML = showPause ? ICON_PAUSE : ICON_PLAY
+  // Toggle persistent SVG children instead of replacing innerHTML. Player
+  // snapshots arrive several times per second while playing; rebuilding the
+  // icon under the cursor between mousedown and mouseup swallowed clicks.
+  $('btnPlayBottom').classList.toggle('playing', showPause)
   $('btnBack').disabled = !attached
   $('btnFwd').disabled = !attached
   $('btnNextBottom').disabled = !(attached && s && s.mode === 'playlist')
@@ -291,7 +289,7 @@ function renderTransport () {
   // volume changed from the keyboard, wheel, mute button or fullscreen controls.
   if (!volDragging) $('vol').value = String(vol)
   $('volLabel').textContent = `${Math.round(vol * 100)}%`
-  $('btnMute').innerHTML = p && (p.muted || vol === 0) ? ICON_MUTE : ICON_VOL
+  $('btnMute').classList.toggle('muted', !!(p && (p.muted || vol === 0)))
 
   const emptyOptions = [{ value: '', text: '—' }]
   const fileOptions = p && Array.isArray(p.fileOptions) ? p.fileOptions : []
@@ -1182,7 +1180,7 @@ $('seek').addEventListener('change', () => {
 })
 $('vol').addEventListener('pointerdown', () => { volDragging = true })
 $('vol').addEventListener('input', () => {
-  const value = Math.min(1, Math.max(0, Number($('vol').value) || 0))
+  const value = Math.min(2, Math.max(0, Number($('vol').value) || 0))
   $('volLabel').textContent = `${Math.round(value * 100)}%`
   cmd('volume', value)
 })

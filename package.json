@@ -1,6 +1,6 @@
 {
   "name": "torplayer",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "private": true,
   "description": "TorPlayer — портативный торрент-плеер для Windows: WebTorrent, RAM-буфер, remux/MSE и плейлист с автопереходом",
   "scripts": {

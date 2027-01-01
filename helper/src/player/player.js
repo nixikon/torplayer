@@ -27,6 +27,7 @@ const playBtn = $('playBtn')
 const back10 = $('back10')
 const fwd10 = $('fwd10')
 const muteBtn = $('muteBtn')
+const levelerBtn = $('levelerBtn')
 const volumeBar = $('volumeBar')
 const audioSelect = $('audioSelect')
 const subSelect = $('subSelect')
@@ -106,7 +107,7 @@ const PIP_IDLE_MS = 3000
 
 // Player preferences survive reloads of the player window (same localhost origin).
 const PREFS_KEY = 'torplayer.prefs.v1'
-const prefs = { volume: 1, muted: false, rate: 1, subtitleName: '', audioLanguage: '' }
+const prefs = { volume: 1, muted: false, rate: 1, subtitleName: '', audioLanguage: '', leveler: false }
 let bufferedKey = ''
 
 function loadPrefs () {
@@ -117,6 +118,7 @@ function loadPrefs () {
     if (Number.isFinite(Number(raw.rate)) && Number(raw.rate) >= 0.25 && Number(raw.rate) <= 4) prefs.rate = Number(raw.rate)
     if (typeof raw.subtitleName === 'string') prefs.subtitleName = raw.subtitleName
     if (typeof raw.audioLanguage === 'string') prefs.audioLanguage = raw.audioLanguage
+    prefs.leveler = !!raw.leveler
   } catch {
     // Corrupted or unavailable storage: keep defaults.
   }
@@ -294,9 +296,13 @@ function notifyExtension (type) {
 }
 
 let audioContext = null
+let audioSource = null
+let audioCompressor = null
+let audioLevelGain = null
 let audioGain = null
 let audioGraphFailed = false
 let volumeLevel = 1
+let levelerEnabled = false
 const MAX_VOLUME = 3
 
 function resumeAudioContext () {
@@ -313,6 +319,20 @@ function applyMediaVolume () {
   video.volume = Math.min(1, volumeLevel)
 }
 
+function applyAudioRouting () {
+  if (!audioSource || !audioGain) return
+  try { audioSource.disconnect() } catch {}
+  try { audioCompressor?.disconnect() } catch {}
+  try { audioLevelGain?.disconnect() } catch {}
+  if (levelerEnabled && audioCompressor && audioLevelGain) {
+    audioSource.connect(audioCompressor)
+    audioCompressor.connect(audioLevelGain)
+    audioLevelGain.connect(audioGain)
+  } else {
+    audioSource.connect(audioGain)
+  }
+}
+
 function ensureAudioGraph () {
   if (audioGain) return audioGain
   if (audioGraphFailed) return null
@@ -323,10 +343,19 @@ function ensureAudioGraph () {
   }
   try {
     audioContext = audioContext || new Ctx()
-    const source = audioContext.createMediaElementSource(video)
+    audioSource = audioContext.createMediaElementSource(video)
+    audioCompressor = audioContext.createDynamicsCompressor()
+    // Loudness leveling: tame sudden loud scenes and bring quiet dialog up.
+    audioCompressor.threshold.value = -24
+    audioCompressor.knee.value = 24
+    audioCompressor.ratio.value = 12
+    audioCompressor.attack.value = 0.005
+    audioCompressor.release.value = 0.25
+    audioLevelGain = audioContext.createGain()
+    audioLevelGain.gain.value = 1.6
     audioGain = audioContext.createGain()
-    source.connect(audioGain)
     audioGain.connect(audioContext.destination)
+    applyAudioRouting()
   } catch {
     audioGraphFailed = true
     audioGain = null
@@ -335,6 +364,43 @@ function ensureAudioGraph () {
   resumeAudioContext()
   applyMediaVolume()
   return audioGain
+}
+
+function updateLevelerUI () {
+  if (!levelerBtn) return
+  levelerBtn.classList.toggle('active', levelerEnabled)
+  levelerBtn.setAttribute('aria-pressed', levelerEnabled ? 'true' : 'false')
+  levelerBtn.title = levelerEnabled
+    ? 'Выравнивание громкости: включено (нажмите, чтобы выключить)'
+    : 'Выровнять громкость: убрать громкие скачки и выровнять звук'
+  levelerBtn.textContent = levelerEnabled ? 'Выровнено' : 'Выровнять'
+}
+
+function setLeveler (enabled) {
+  const next = !!enabled
+  if (next) {
+    const previous = levelerEnabled
+    levelerEnabled = true
+    if (!ensureAudioGraph()) {
+      levelerEnabled = previous
+      updateLevelerUI()
+      return false
+    }
+  } else {
+    levelerEnabled = false
+  }
+  if (audioGain) {
+    applyAudioRouting()
+    resumeAudioContext()
+  }
+  savePref('leveler', levelerEnabled)
+  updateLevelerUI()
+  return levelerEnabled
+}
+
+function toggleLeveler () {
+  const on = setLeveler(!levelerEnabled)
+  showOsd(on ? 'Выравнивание громкости: вкл' : 'Выравнивание громкости: выкл')
 }
 
 function volumeLabel () {
@@ -1660,6 +1726,7 @@ muteBtn.addEventListener('click', () => {
   toggleMute()
   showOsd(volumeLabel())
 })
+if (levelerBtn) levelerBtn.addEventListener('click', toggleLeveler)
 volumeBar.addEventListener('input', () => setVolume(volumeBar.value))
 pipBtn.addEventListener('click', togglePip)
 fullscreenBtn.addEventListener('click', toggleFullscreen)
@@ -1907,7 +1974,11 @@ window.addEventListener('pagehide', () => {
 loadPrefs()
 volumeLevel = prefs.volume
 video.muted = prefs.muted
-if (volumeLevel > 1) ensureAudioGraph()
+levelerEnabled = !!prefs.leveler
+if (volumeLevel > 1 || levelerEnabled) {
+  const graph = ensureAudioGraph()
+  if (levelerEnabled && !graph) levelerEnabled = false
+}
 applyMediaVolume()
 video.addEventListener('play', resumeAudioContext)
 window.addEventListener('pointerdown', resumeAudioContext, { passive: true })
@@ -1919,6 +1990,7 @@ if (rateSelect) {
   if (!known) prefs.rate = 1
 }
 updateVolumeUI()
+updateLevelerUI()
 updatePlayUI()
 updateTimeline()
 refresh()

@@ -11,7 +11,7 @@
  *   - draws the compact mini-player bar (P) and handles fullscreen hotkeys
  */
 
-const { ipcRenderer } = require('electron')
+const { ipcRenderer, webUtils } = require('electron')
 
 // ---------------------------------------------------------------------------
 // State
@@ -34,6 +34,8 @@ let lastSnapshot = ''
 let playlistRefreshAt = 0
 let activityAt = 0
 let lastPointer = { x: null, y: null }
+let dragOverlay = null
+let dragDepth = 0
 
 const CSS = `
 html.tp-shell {
@@ -245,6 +247,22 @@ html.tp-fs-idle, html.tp-fs-idle * { cursor: none !important; }
   overflow: hidden;
 }
 #tp-mini-progress > div { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #00cd63; }
+#tp-drop {
+  position: fixed;
+  inset: 10px;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed rgba(90, 107, 255, .85);
+  border-radius: 12px;
+  background: rgba(12, 14, 20, .9);
+  color: #dfe4ff;
+  font: 17px/1.4 "Segoe UI", system-ui, sans-serif;
+  font-weight: 600;
+  pointer-events: none;
+}
+#tp-drop[hidden] { display: none; }
 `
 
 // ---------------------------------------------------------------------------
@@ -287,6 +305,11 @@ function initUi () {
   overlay.id = 'tp-ov'
   overlay.hidden = true
   app.appendChild(overlay)
+
+  dragOverlay = el('div', '', 'Отпустите .torrent — добавить в плейлист')
+  dragOverlay.id = 'tp-drop'
+  dragOverlay.hidden = true
+  document.body.appendChild(dragOverlay)
 
   ui = { overlay, card: null }
   buildMiniBar()
@@ -355,6 +378,7 @@ function buildSnapshot () {
       : 1,
     muted: video ? !!video.muted : false,
     rate: rate ? rate.value : '1',
+    leveler: !!(document.getElementById('levelerBtn')?.classList.contains('active')),
     audioOptions: optionsOf(audio),
     audioValue: audio ? audio.value : '',
     audioDisabled: audio ? !!audio.disabled : true,
@@ -479,6 +503,9 @@ function handleCommand (cmd, value) {
     }
     case 'rate':
       setSelect('rateSelect', value)
+      break
+    case 'leveler':
+      clickIfPresent('levelerBtn')
       break
     case 'retry':
       clickIfPresent('retryBtn')
@@ -659,6 +686,78 @@ window.addEventListener('keydown', (event) => {
 }, true)
 
 let videoClickTimer = null
+
+function hasDroppedFiles (event) {
+  return [...(event.dataTransfer?.types || [])].includes('Files')
+}
+
+function setDragOverlay (visible) {
+  if (dragOverlay) dragOverlay.hidden = !visible
+}
+
+function fileToBase64 (file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const result = String(reader.result || '')
+      resolve(result.slice(result.indexOf(',') + 1))
+    }
+    reader.onerror = () => reject(reader.error || new Error('Не удалось прочитать файл'))
+    reader.readAsDataURL(file)
+  })
+}
+
+async function droppedFilesPayload (files) {
+  const paths = []
+  const torrents = []
+  for (const file of files.slice(0, 100)) {
+    let filePath = ''
+    try { filePath = webUtils?.getPathForFile?.(file) || '' } catch {}
+    if (filePath) paths.push(filePath)
+    else if (file.size <= 16 * 1024 * 1024) {
+      try { torrents.push({ name: file.name, base64: await fileToBase64(file) }) } catch {}
+    }
+  }
+  return { paths, torrents }
+}
+
+window.addEventListener('dragenter', (event) => {
+  if (!hasDroppedFiles(event)) return
+  event.preventDefault()
+  dragDepth++
+  setDragOverlay(true)
+}, true)
+
+window.addEventListener('dragover', (event) => {
+  if (!hasDroppedFiles(event)) return
+  event.preventDefault()
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
+}, true)
+
+window.addEventListener('dragleave', (event) => {
+  if (!hasDroppedFiles(event)) return
+  event.preventDefault()
+  dragDepth = Math.max(0, dragDepth - 1)
+  if (!dragDepth || event.relatedTarget === null) {
+    dragDepth = 0
+    setDragOverlay(false)
+  }
+}, true)
+
+window.addEventListener('drop', (event) => {
+  if (!hasDroppedFiles(event)) return
+  event.preventDefault()
+  event.stopPropagation()
+  dragDepth = 0
+  setDragOverlay(false)
+  const files = [...(event.dataTransfer?.files || [])]
+  if (!files.length) return
+  droppedFilesPayload(files).then((payload) => {
+    if (payload.paths.length || payload.torrents.length) {
+      ipcRenderer.send('tp:files-dropped', payload)
+    }
+  }).catch(() => {})
+}, true)
 
 // Single click on the video/stage toggles playback after the double-click
 // window; a double click becomes fullscreen instead of also pausing the video

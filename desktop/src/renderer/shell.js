@@ -173,11 +173,10 @@ function clearFsIdleTimer () {
 }
 
 function controlsInUse () {
-  if (scrubbing || volDragging) return true
-  const active = document.activeElement
-  if (!active) return false
-  if (active.tagName === 'SELECT') return true
-  return active === $('seek') || active === $('vol')
+  // Only real ongoing interactions pause the idle timer. Checking focused
+  // selects/sliders kept the controls visible forever after one click because
+  // focus stayed on them; keyboard use already resets the timer on every key.
+  return scrubbing || volDragging
 }
 
 function armFsIdleTimer () {
@@ -196,7 +195,12 @@ function setFsIdle (idle, force = false) {
   if (!force && fsIdle === idle) return
   const changed = fsIdle !== idle
   fsIdle = idle
-  if (changed) applyLayoutFlags()
+  if (changed) {
+    if (idle && document.activeElement instanceof HTMLElement && $('bottomBar').contains(document.activeElement)) {
+      document.activeElement.blur()
+    }
+    applyLayoutFlags()
+  }
   api.setFullscreenIdle(fsIdle)
 }
 
@@ -266,6 +270,8 @@ function renderTransport () {
   $('btnNextBottom').disabled = !(attached && s && s.mode === 'playlist')
   $('btnStopBottom').disabled = !attached
   $('btnMute').disabled = !p
+  $('btnLeveler').disabled = !p
+  $('btnLeveler').classList.toggle('active', !!(p && p.leveler))
   $('vol').disabled = !p
   $('seekWrap').classList.toggle('disabled', !p)
   $('seek').disabled = !p
@@ -1106,8 +1112,8 @@ window.addEventListener('drop', async (event) => {
     showToast(errors.join('\n') || 'Не удалось прочитать файлы', 'error')
     return
   }
-  const res = await api.playTorrents(torrents)
-  handleResult(res, 'play', errors)
+  const res = await api.addTorrents(torrents)
+  handleResult(res, 'add', errors)
   refresh()
 })
 
@@ -1152,6 +1158,7 @@ api.onPlayerState((snapshot) => {
 
 api.onFullscreen((payload = {}) => {
   fullscreen = !!payload.active
+  lastShellPointer = { x: null, y: null }
   if (fullscreen) {
     fsIdle = false
     applyLayoutFlags()
@@ -1242,6 +1249,7 @@ $('btnBack').addEventListener('click', () => { cmd('back10'); showFsControls() }
 $('btnFwd').addEventListener('click', () => { cmd('fwd10'); showFsControls() })
 $('btnNextBottom').addEventListener('click', () => { cmd('next'); showFsControls() })
 $('btnMute').addEventListener('click', () => { cmd('mute'); showFsControls() })
+$('btnLeveler').addEventListener('click', () => { cmd('leveler'); showFsControls() })
 
 $('seek').addEventListener('input', () => {
   scrubbing = true
@@ -1522,7 +1530,14 @@ function isTypingTarget (target) {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable
 }
 
-window.addEventListener('mousemove', () => {
+let lastShellPointer = { x: null, y: null }
+window.addEventListener('mousemove', (event) => {
+  // Filter synthetic mousemove events Chromium emits at the unchanged cursor
+  // position when layout/view bounds change; otherwise the panel reappears
+  // immediately after hiding and the cursor never disappears.
+  const moved = lastShellPointer.x !== event.clientX || lastShellPointer.y !== event.clientY
+  lastShellPointer = { x: event.clientX, y: event.clientY }
+  if (!moved) return
   if (fullscreen) {
     if (fsIdle) showFsControls()
     else armFsIdleTimer()

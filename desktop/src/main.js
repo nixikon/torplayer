@@ -568,7 +568,8 @@ function menuStateSignature () {
     snap.subValue,
     snap.subDisabled,
     snap.fileOptions || [],
-    snap.fileValue
+    snap.fileValue,
+    !!snap.leveler
   ])
 }
 
@@ -643,6 +644,7 @@ function rebuildMenu (force = false) {
             : [{ label: '—', enabled: false }]
         },
         { label: 'Приглушить / Включить звук  (M)', enabled: playing, click: () => playerCommand('mute') },
+        { label: 'Выровнять громкость', type: 'checkbox', checked: !!snap.leveler, enabled: playing, click: () => playerCommand('leveler') },
         { type: 'separator' },
         { label: 'Громкость +5%  (↑)', enabled: playing, click: () => playerCommand('volume-step', 0.05) },
         { label: 'Громкость −5%  (↓)', enabled: playing, click: () => playerCommand('volume-step', -0.05) }
@@ -1498,6 +1500,31 @@ function registerIpc () {
   ipcMain.on('tp:activity', (event) => {
     if (!isPlayerSender(event)) return
     if (fullscreenMode) sendToShell('tp:activity', {})
+  })
+  ipcMain.on('tp:files-dropped', async (event, payload = {}) => {
+    if (!isPlayerSender(event)) return
+    const resolved = []
+    const errors = []
+    for (const filePath of Array.isArray(payload.paths) ? payload.paths : []) {
+      try {
+        resolved.push(readTorrentFile(String(filePath)))
+      } catch (err) {
+        errors.push(`${path.basename(String(filePath))}: ${err.message || err}`)
+      }
+    }
+    for (const torrent of Array.isArray(payload.torrents) ? payload.torrents : []) {
+      try {
+        const decoded = decodeTorrentBase64(torrent?.base64)
+        resolved.push({ kind: 'torrent', torrentBase64: decoded.base64, name: cleanTorrentName(torrent?.name) })
+      } catch (err) {
+        errors.push(`${cleanTorrentName(torrent?.name)}: ${err.message || err}`)
+      }
+    }
+    if (!resolved.length && !errors.length) return
+    const result = await handlePlaylistSources(resolved, errors, { action: 'add' })
+    summarizePlaylistResult(result, 'Плейлист')
+    if (!playlistVisible) togglePlaylistPanel()
+    broadcastState()
   })
 
   // --- player playlist IPC (same contract as the standalone player window) ---

@@ -101,6 +101,7 @@
           <input type="range" id="vol" min="0" max="3" step="0.01" value="1" aria-label="Громкость" disabled>
           <span class="vol-label" id="volLabel">100%</span>
         </div>
+        <button class="ctl-btn" id="btnLeveler" type="button" title="Выровнять громкость: убрать громкие скачки и выровнять звук" disabled>Выровнять</button>
         <div class="spacer"></div>
         <label class="sel-field" id="selFileField" hidden>
           <span>Файл</span>
@@ -121,7 +122,7 @@
   </div>
 
   <!-- Drag & drop overlay -->
-  <div class="drop" id="dropOverlay" hidden><div class="drop-inner">Отпустите .torrent — воспроизвести</div></div>
+  <div class="drop" id="dropOverlay" hidden><div class="drop-inner">Отпустите .torrent — добавить в плейлист</div></div>
 
   <!-- Toasts -->
   <div class="toasts" id="toasts"></div>

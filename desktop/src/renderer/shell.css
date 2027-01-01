@@ -414,10 +414,57 @@ svg { flex: 0 0 auto; }
 }
 .sel-field select:focus { border-color: var(--blue); }
 .sel-field select:disabled { opacity: .45; }
-#selFile { max-width: 210px; }
-#selAudio { max-width: 148px; }
-#selSub { max-width: 136px; }
-#selRate { min-width: 64px; }
+#selFileBtn,
+.file-pick-btn {
+  height: 26px;
+  max-width: 210px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #14161c;
+  color: #dfe4ef;
+  font-size: 12px;
+  text-align: left;
+  outline: none;
+  cursor: pointer;
+}
+.file-pick-btn > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-pick-btn:hover:not(:disabled) { border-color: #4a5470; background: var(--panel-3); }
+.file-pick-btn:focus { border-color: var(--blue); }
+.file-pick-btn:disabled { opacity: .45; cursor: default; }
+.files-modal { width: min(560px, 100%); }
+.resume-modal { width: min(560px, 100%); }
+.resume-name { font-size: 14px; font-weight: 600; margin-bottom: 8px; overflow-wrap: anywhere; }
+.resume-text { margin: 0; color: #c5ccdb; }
+.file-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+.file-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel-2);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.file-option:hover { border-color: #4a5470; background: var(--panel-3); }
+.file-option.active { border-color: var(--blue); background: rgba(59, 78, 240, .22); }
+.file-option-name { flex: 1; overflow-wrap: anywhere; font-size: 12.5px; }
+.file-option-mark { flex: 0 0 auto; color: #9fb0ff; font-size: 11px; }
 
 /* ── Status bar ────────────────────────────────────────────────────────── */
 
@@ -766,7 +813,7 @@ code {
 
 @media (max-width: 1080px) {
   .workspace { grid-template-columns: minmax(0, 1fr) 300px; }
-  #selFile { max-width: 150px; }
+  #selFileBtn, .file-pick-btn { max-width: 150px; }
   #selAudio { max-width: 120px; }
   #selSub { max-width: 108px; }
   .vol-label { display: none; }

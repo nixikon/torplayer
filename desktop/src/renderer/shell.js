@@ -30,6 +30,7 @@ let scrubbing = false
 let volDragging = false
 let pendingFileValue = null
 let pendingFileTimer = null
+let resumeChoiceBusy = false
 
 // Dialogs / toasts
 let dialogOpen = null
@@ -302,12 +303,15 @@ function renderTransport () {
   }
   if (multipleFiles) {
     const fileValue = pendingFileValue !== null ? pendingFileValue : (p ? p.fileValue : '')
-    syncSelect($('selFile'), fileOptions, fileValue, !!p.fileDisabled)
     const selected = fileOptions.find(opt => String(opt.value) === String(fileValue))
-    $('selFile').title = selected ? selected.text : 'Выбор файла в торренте'
+    const label = selected ? selected.text : 'Выбрать файл…'
+    if ($('selFileLabel').textContent !== label) $('selFileLabel').textContent = label
+    $('selFileBtn').disabled = !!p.fileDisabled
+    $('selFileBtn').title = selected ? selected.text : 'Выбрать файл в торренте'
   } else {
-    $('selFile').disabled = true
-    $('selFile').title = ''
+    $('selFileBtn').disabled = true
+    $('selFileLabel').textContent = 'Файл'
+    $('selFileBtn').title = ''
   }
   syncSelect($('selAudio'), p && p.audioOptions.length ? p.audioOptions : emptyOptions, p ? p.audioValue : '', !p || p.audioDisabled)
   syncSelect($('selSub'), p && p.subOptions.length ? p.subOptions : emptyOptions, p ? p.subValue : '', !p || p.subDisabled)
@@ -838,7 +842,7 @@ function syncModalLayer () {
 }
 
 function openDialog (id) {
-  for (const name of ['dMagnet', 'dSettings', 'dUpdate']) {
+  for (const name of ['dMagnet', 'dSettings', 'dUpdate', 'dFiles', 'dResume']) {
     if (name !== id) $(name).hidden = true
   }
   $(id).hidden = false
@@ -848,6 +852,9 @@ function openDialog (id) {
 
 function closeDialog (id) {
   if (id) $(id).hidden = true
+  if (id === 'dResume' && !resumeChoiceBusy) {
+    api.resumeChoice('cancel').catch(() => {})
+  }
   if (id === 'dUpdate' && updater?.latestVersion) {
     // "Позже": remember the version for this session; the update stays
     // available in Настройки → Обновления and is offered again next launch.
@@ -862,6 +869,77 @@ function showMagnetError (text) {
   const box = $('magnetError')
   box.hidden = !text
   box.textContent = text || ''
+}
+
+function openResumeDialog (info = {}) {
+  const position = fmtTime(Number(info.positionSec) || 0)
+  $('resumeName').textContent = info.name || 'Торрент'
+  $('resumePosition').textContent = position
+  $('resumePlay').textContent = `Воспроизвести с ${position}`
+  openDialog('dResume')
+}
+
+async function resumeChoice (choice) {
+  resumeChoiceBusy = true
+  try {
+    closeDialog('dResume')
+  } finally {
+    resumeChoiceBusy = false
+  }
+  let res
+  try {
+    res = await api.resumeChoice(choice)
+  } catch (err) {
+    showToast(err.message || 'Не удалось запустить торрент', 'error')
+    return
+  }
+  if (!res || res.canceled || res.ignored) return
+  handleResult(res, 'play')
+  refresh()
+}
+
+function openFilePicker () {
+  if (!pstate || !Array.isArray(pstate.fileOptions) || pstate.fileOptions.length <= 1) return
+  const list = $('fileList')
+  list.replaceChildren()
+  const current = pendingFileValue !== null ? pendingFileValue : pstate.fileValue
+  for (const opt of pstate.fileOptions) {
+    const btn = document.createElement('button')
+    btn.type = 'button'
+    btn.className = 'file-option'
+    btn.dataset.value = String(opt.value)
+    const active = String(opt.value) === String(current)
+    if (active) btn.classList.add('active')
+    const name = document.createElement('span')
+    name.className = 'file-option-name'
+    name.textContent = opt.text
+    btn.appendChild(name)
+    if (active) {
+      const mark = document.createElement('span')
+      mark.className = 'file-option-mark'
+      mark.textContent = 'сейчас'
+      btn.appendChild(mark)
+    }
+    btn.addEventListener('click', () => {
+      pickFile(String(opt.value))
+      closeDialog('dFiles')
+    })
+    list.appendChild(btn)
+  }
+  openDialog('dFiles')
+}
+
+function pickFile (value) {
+  pendingFileValue = value
+  clearTimeout(pendingFileTimer)
+  pendingFileTimer = setTimeout(() => {
+    pendingFileTimer = null
+    pendingFileValue = null
+    if (state) renderTransport()
+  }, 4000)
+  cmd('file', value)
+  if (state) renderTransport()
+  showFsControls()
 }
 
 function openMagnetDialog () {
@@ -1124,6 +1202,7 @@ api.onOpenDialog((payload = {}) => {
   else if (payload.name === 'settings') openSettingsDialog('helper')
   else if (payload.name === 'about') openSettingsDialog('about')
   else if (payload.name === 'update') openUpdateDialog()
+  else if (payload.name === 'resume') openResumeDialog(payload.resume || {})
 })
 
 api.onUpdaterState((snapshot) => {
@@ -1189,19 +1268,7 @@ window.addEventListener('pointerup', endVolDrag)
 window.addEventListener('pointercancel', endVolDrag)
 $('vol').addEventListener('change', endVolDrag)
 $('vol').addEventListener('blur', endVolDrag)
-$('selFile').addEventListener('change', () => {
-  const value = $('selFile').value
-  pendingFileValue = value
-  clearTimeout(pendingFileTimer)
-  pendingFileTimer = setTimeout(() => {
-    pendingFileTimer = null
-    pendingFileValue = null
-    if (state) renderTransport()
-  }, 4000)
-  cmd('file', value)
-  $('selFile').blur()
-  showFsControls()
-})
+$('selFileBtn').addEventListener('click', () => openFilePicker())
 $('selAudio').addEventListener('change', () => { cmd('audio', $('selAudio').value); $('selAudio').blur() })
 $('selSub').addEventListener('change', () => { cmd('sub', $('selSub').value); $('selSub').blur() })
 $('selRate').addEventListener('change', () => { cmd('rate', $('selRate').value); $('selRate').blur() })
@@ -1347,11 +1414,13 @@ $('magnetInput').addEventListener('keydown', (event) => {
 for (const btn of document.querySelectorAll('[data-close]')) {
   btn.addEventListener('click', () => closeDialog(btn.dataset.close))
 }
-for (const id of ['dMagnet', 'dSettings', 'dUpdate']) {
+for (const id of ['dMagnet', 'dSettings', 'dUpdate', 'dFiles', 'dResume']) {
   $(id).addEventListener('mousedown', (event) => {
     if (event.target === $(id)) closeDialog(id)
   })
 }
+$('resumePlay').addEventListener('click', () => resumeChoice('resume'))
+$('resumeRestart').addEventListener('click', () => resumeChoice('restart'))
 
 // Update dialog & settings section
 $('updModalAction').addEventListener('click', () => { runUpdateAction() })

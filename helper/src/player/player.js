@@ -2,6 +2,8 @@
 
 const $ = (id) => document.getElementById(id)
 const sessionId = location.pathname.split('/').filter(Boolean).pop()
+const startParam = Number(new URLSearchParams(location.search).get('start'))
+let initialStartSec = Number.isFinite(startParam) && startParam > 0 ? startParam : 0
 
 const video = $('video')
 const app = $('app')
@@ -1551,7 +1553,9 @@ async function prepareFile (index) {
     if (playback.mode === 'direct') {
       setDirectSource(localMediaUrl(data.mediaUrl))
     } else if (playback.mode === 'remux') {
-      startRemux(0, selectedAudio)
+      const resumeAt = initialStartSec
+      initialStartSec = 0
+      startRemux(resumeAt, selectedAudio)
     } else {
       mode = 'unsupported'
       updateModeBadge()
@@ -1728,6 +1732,15 @@ seekBar.addEventListener('change', () => {
 video.addEventListener('loadedmetadata', () => {
   // load() resets playbackRate to defaultPlaybackRate; re-apply the saved speed.
   applyPlaybackRate()
+  if (initialStartSec > 0) {
+    let target = initialStartSec
+    initialStartSec = 0
+    try {
+      const total = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : duration
+      if (total > 0) target = Math.min(target, Math.max(0, total - 0.25))
+      if (target > 0) video.currentTime = target
+    } catch {}
+  }
   if (mode === 'direct' && Number.isFinite(video.duration) && video.duration > 0) {
     duration = video.duration
     updateTimeline()

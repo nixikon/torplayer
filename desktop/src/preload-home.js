@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('torplayer', {
   playPlaylist: (index) => ipcRenderer.invoke('app:play-playlist', { index }),
   playlistRemove: (id) => ipcRenderer.invoke('app:playlist-remove', { id }),
   playlistMove: (id, dir) => ipcRenderer.invoke('app:playlist-move', { id, dir }),
+  resumeChoice: (choice) => ipcRenderer.invoke('app:resume-choice', { choice }),
   playlistClear: () => ipcRenderer.invoke('app:playlist-clear'),
   playlistSettings: (patch) => ipcRenderer.invoke('app:playlist-settings', patch),
   stop: () => ipcRenderer.invoke('app:stop'),

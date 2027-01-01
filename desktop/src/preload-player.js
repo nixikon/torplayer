@@ -405,11 +405,12 @@ function setRange (id, value) {
 
 function setSelect (id, value) {
   const select = document.getElementById(id)
-  if (!select || select.disabled) return
+  if (!select || select.disabled) return false
   const known = [...select.options].some(option => String(option.value) === String(value))
-  if (!known) return
+  if (!known) return false
   select.value = String(value)
   select.dispatchEvent(new Event('change', { bubbles: true }))
+  return true
 }
 
 function handleCommand (cmd, value) {
@@ -465,9 +466,17 @@ function handleCommand (cmd, value) {
     case 'sub':
       setSelect('subSelect', value)
       break
-    case 'file':
-      setSelect('fileSelect', value)
+    case 'file': {
+      const apply = (remaining) => {
+        if (setSelect('fileSelect', value)) {
+          setTimeout(() => emitState(true), 60)
+          return
+        }
+        if (remaining > 0) setTimeout(() => apply(remaining - 1), 150)
+      }
+      apply(10)
       break
+    }
     case 'rate':
       setSelect('rateSelect', value)
       break

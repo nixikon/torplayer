@@ -5,10 +5,21 @@ import iconv from 'iconv-lite'
 const MIME = {
   '.mp4': 'video/mp4',
   '.m4v': 'video/mp4',
+  '.f4v': 'video/mp4',
   '.webm': 'video/webm',
   '.mkv': 'video/x-matroska',
   '.mov': 'video/quicktime',
   '.avi': 'video/x-msvideo',
+  '.wmv': 'video/x-ms-wmv',
+  '.asf': 'video/x-ms-asf',
+  '.flv': 'video/x-flv',
+  '.mpg': 'video/mpeg',
+  '.mpeg': 'video/mpeg',
+  '.m2v': 'video/mpeg',
+  '.vob': 'video/dvd',
+  '.divx': 'video/divx',
+  '.rm': 'application/vnd.rn-realmedia',
+  '.rmvb': 'application/vnd.rn-realmedia-vbr',
   '.ts': 'video/mp2t',
   '.m2ts': 'video/mp2t',
   '.mts': 'video/mp2t',
@@ -19,16 +30,23 @@ const MIME = {
   '.flac': 'audio/flac',
   '.opus': 'audio/ogg',
   '.ogg': 'audio/ogg',
+  '.oga': 'audio/ogg',
   '.wav': 'audio/wav',
+  '.wma': 'audio/x-ms-wma',
+  '.ape': 'audio/ape',
+  '.alac': 'audio/mp4',
+  '.aiff': 'audio/aiff',
+  '.aif': 'audio/aiff',
+  '.mka': 'audio/x-matroska',
   '.srt': 'application/x-subrip',
   '.vtt': 'text/vtt',
   '.ass': 'text/x-ssa',
   '.ssa': 'text/x-ssa'
 }
 
-const VIDEO_EXT = new Set(['.mp4', '.m4v', '.webm', '.mkv', '.mov', '.avi', '.ts', '.m2ts', '.mts', '.ogv', '.ogm', '.3gp', '.3g2'])
+const VIDEO_EXT = new Set(['.mp4', '.m4v', '.f4v', '.webm', '.mkv', '.mov', '.avi', '.wmv', '.asf', '.flv', '.mpg', '.mpeg', '.m2v', '.vob', '.divx', '.rm', '.rmvb', '.ts', '.m2ts', '.mts', '.ogv', '.ogm', '.3gp', '.3g2'])
 const SUBTITLE_EXT = new Set(['.srt', '.vtt', '.ass', '.ssa'])
-const AUDIO_EXT = new Set(['.mp3', '.aac', '.flac', '.opus', '.ogg', '.wav', '.ac3', '.dts', '.m4a'])
+const AUDIO_EXT = new Set(['.mp3', '.aac', '.flac', '.opus', '.ogg', '.oga', '.wav', '.wma', '.ape', '.alac', '.aiff', '.aif', '.mka', '.ac3', '.dts', '.m4a'])
 
 export function extname (name) {
   return path.extname(String(name || '')).toLowerCase()

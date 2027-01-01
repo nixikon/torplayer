@@ -41,6 +41,14 @@ function updateLogFile () {
   return path.join(helperDataDir(), 'logs', 'update.log')
 }
 
+function resumeFile () {
+  return path.join(desktopDataDir(), 'resume-after-update.json')
+}
+
+function watchHistoryFile () {
+  return path.join(desktopDataDir(), 'watch-history.json')
+}
+
 function ensureDir (dir) {
   fs.mkdirSync(dir, { recursive: true })
   return dir
@@ -55,5 +63,7 @@ module.exports = {
   helperConfigFile,
   helperLogFile,
   updateLogFile,
+  resumeFile,
+  watchHistoryFile,
   ensureDir
 }

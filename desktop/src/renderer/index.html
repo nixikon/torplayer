@@ -102,7 +102,10 @@
           <span class="vol-label" id="volLabel">100%</span>
         </div>
         <div class="spacer"></div>
-        <label class="sel-field" id="selFileField" hidden><span>Файл</span><select id="selFile" disabled></select></label>
+        <label class="sel-field" id="selFileField" hidden>
+          <span>Файл</span>
+          <button class="file-pick-btn" id="selFileBtn" type="button" title="Выбрать файл в торренте" disabled><span id="selFileLabel">—</span></button>
+        </label>
         <label class="sel-field"><span>Аудио</span><select id="selAudio" disabled></select></label>
         <label class="sel-field"><span>Субтитры</span><select id="selSub" disabled></select></label>
         <label class="sel-field"><span>Скорость</span><select id="selRate" disabled></select></label>
@@ -144,6 +147,43 @@
         <span class="grow"></span>
         <button type="button" class="btn" data-close="dMagnet">Отмена</button>
         <button type="button" id="magnetPlay" class="btn primary">Смотреть</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Resume after last stop ─────────────────────────────────────── -->
+  <div class="modal-backdrop" id="dResume" hidden>
+    <div class="modal resume-modal" role="dialog" aria-modal="true" aria-label="Продолжить просмотр">
+      <div class="modal-head">
+        <span class="modal-title">Продолжить просмотр?</span>
+        <button class="modal-x" type="button" data-close="dResume" title="Закрыть">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="resume-name" id="resumeName"></div>
+        <p class="resume-text">Вы остановились на <b id="resumePosition">0:00</b>.</p>
+      </div>
+      <div class="modal-foot">
+        <button type="button" id="resumeRestart" class="btn">Начать сначала</button>
+        <span class="grow"></span>
+        <button type="button" class="btn" data-close="dResume">Отмена</button>
+        <button type="button" id="resumePlay" class="btn primary">Воспроизвести с 0:00</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Torrent file picker ─────────────────────────────────────────── -->
+  <div class="modal-backdrop" id="dFiles" hidden>
+    <div class="modal files-modal" role="dialog" aria-modal="true" aria-label="Выбор файла в торренте">
+      <div class="modal-head">
+        <span class="modal-title">Выбор файла в торренте</span>
+        <button class="modal-x" type="button" data-close="dFiles" title="Закрыть">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="file-list" id="fileList"></div>
+      </div>
+      <div class="modal-foot">
+        <span class="grow"></span>
+        <button type="button" class="btn" data-close="dFiles">Отмена</button>
       </div>
     </div>
   </div>

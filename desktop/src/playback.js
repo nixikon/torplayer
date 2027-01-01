@@ -31,6 +31,7 @@ class PlaybackController {
     this.currentItemId = null
     this.detachedNextId = null
     this.singleTitle = ''
+    this.singleSource = null
     this.transitioning = 0
   }
 
@@ -138,6 +139,7 @@ class PlaybackController {
       this.sessionId = null
       this.currentItemId = null
       this.detachedNextId = null
+      this.singleSource = null
       let created
       try {
         created = await this._createSession(source)
@@ -148,6 +150,7 @@ class PlaybackController {
       this.mode = 'single'
       this.sessionId = created.session.id
       this.currentItemId = null
+      this.singleSource = { ...source }
       this.singleTitle = pickTitle(created.session, source.name)
       this.windows.openPlayer(created.playerUrl, { title: this.singleTitle })
       this._emit()
@@ -169,6 +172,7 @@ class PlaybackController {
       this.currentItemId = item.id
       this.detachedNextId = null
       this.singleTitle = ''
+      this.singleSource = null
       this.sessionId = null
       let created
       try {
@@ -371,6 +375,7 @@ class PlaybackController {
     this.currentItemId = null
     this.detachedNextId = null
     this.singleTitle = ''
+    this.singleSource = null
     this.playlist.resetPlaying()
     try {
       if (sessionId) {
@@ -409,6 +414,7 @@ class PlaybackController {
       this.currentItemId = null
       this.detachedNextId = null
       this.singleTitle = ''
+      this.singleSource = null
       this.playlist.resetPlaying()
       this._emit()
       this._save()

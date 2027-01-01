@@ -1081,7 +1081,8 @@ function registerIpc () {
   })
 
   ipcMain.handle('app:playlist-move', (_event, payload = {}) => {
-    const moved = store.playlist.move(String(payload.id || ''), Number(payload.dir) < 0 ? -1 : 1)
+    const delta = Math.trunc(Number(payload.dir) || 0)
+    const moved = store.playlist.move(String(payload.id || ''), delta)
     if (moved) broadcastState()
     return { ok: moved }
   })

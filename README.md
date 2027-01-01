@@ -20,7 +20,7 @@
 - Windows 10/11 x64.
 - Exe не подписан сертификатом: при первом запуске SmartScreen может показать «Неизвестный издатель» — «Подробнее» → «Выполнить в любом случае».
 - Приложение ничего не пишет в реестр и не назначает себя обработчиком `.torrent`/`magnet`; файлы можно перетащить на окно или на exe.
-- `torplayer.exe` при запуске распаковывается во временную папку, поэтому стартует на пару секунд дольше.
+- `torplayer.exe` при первом запуске распаковывается в `%LOCALAPPDATA%\TorPlayer\app` и переиспользует эту копию при следующих запусках. Путь стабилен, поэтому Windows Firewall запоминает разрешение: после первого «Разрешить доступ» окно больше не появляется.
 
 > **Если `torplayer.exe` падает с `Error: EPERM: operation not permitted, mkdir 'C:\Users\...\AppData\Roaming\TorPlayer\desktop'` или показывает «NSIS Error: Error writing temporary file. Make sure your temp folder is valid.»** — значит exe лежит в папке с низкой меткой целостности (Low integrity, иногда наследуется от архива). Лечится одной командой (права администратора не нужны):
 >
@@ -43,7 +43,7 @@
 
 ### Плейлист и автопереход
 
-Плейлист закреплён справа: поиск, список, кнопки запуска с выбранного элемента, перемещения ↑/↓, удаления, очистки, строка добавления magnet и кнопка «.torrent». Элементы можно перетаскивать в окно (`.torrent` или несколько файлов) — они добавятся в плейлист.
+Плейлист закреплён справа: поиск, список, настройки автоперехода и кнопка «Очистить». Двойной клик по элементу запускает его, перетаскивание мышью меняет порядок очереди, `Delete`/`Backspace` удаляет выбранный элемент; magnet и `.torrent` добавляются кнопками на верхней панели или перетаскиванием файлов в окно.
 
 - **Автопереход** — когда видео доиграно, поверх видео появляется окно **«Плейлист · далее»** с обратным отсчётом (по умолчанию 5 секунд, настраивается 0–30; 0 — переключать сразу) и кнопками **«Смотреть сейчас»**, **«Остаться на этом видео»**, **«Остановить плейлист»**. После отсчёта helper запускает следующий торрент, а представление плеера переходит к новой сессии. Полноэкранный режим при автопереходе сохраняется. Если окно было в компактном режиме, приложение возвращает обычное окно и показывает отсчёт.
 - **Завершение** — после последнего элемента появляется окно **«Плейлист завершён»** с кнопками **«Запустить заново»** и **«Остановить и вернуться»**.
@@ -111,6 +111,7 @@ torplayer.exe --enqueue "a.torrent" "b.torrent"     # только добави�
 - `%APPDATA%\TorPlayer\logs\helper.log` — лог helper'а;
 - `%APPDATA%\TorPlayer\logs\update.log` — лог обновлений;
 - `%APPDATA%\TorPlayer\config.json` — настройки helper'а (буфер, кодер, раздача);
+- `%LOCALAPPDATA%\TorPlayer\app` — распакованная копия приложения (стабильный путь для правила брандмауэра);
 - helper слушает `127.0.0.1` на первом свободном порту из диапазона **35765–35784**; приложение запускает собственный helper (Electron в режиме Node) и останавливает его при выходе. Если helper уже запущен на этом порту извне, приложение использует его.
 
 ## Движок: буфер, Direct и Remux
@@ -148,7 +149,7 @@ npm run icon                 # пересобрать build/icon.ico из assets
 npm run check                # версии + ESLint + тесты helper + тесты desktop
 ```
 
-`desktop:dist` запускает `desktop/scripts/build.cjs`: патчит env-баг NSIS-шага и распаковку портативного стаба (`patch-builder.cjs`), собирает ресурсы (`stage-resources.cjs`: helper с `node_modules` + ffmpeg), даёт сборке собственный чистый `TEMP` (`.build-tmp`), вызывает electron-builder (только цель `portable`, без установщика), удаляет промежуточные файлы, оставляя в `desktop/dist` только `torplayer.exe`, и выставляет метку целостности Medium на `dist` (`icacls`). Сборка без упаковки для отладки: `npm --prefix desktop run dist:dir`.
+`desktop:dist` запускает `desktop/scripts/build.cjs`: патчит env-баг NSIS-шага и распаковку портативного стаба (`patch-builder.cjs`: стабильная папка `%LOCALAPPDATA%\TorPlayer\app` с блокировкой от повторного запуска), собирает ресурсы (`stage-resources.cjs`: helper с `node_modules` + ffmpeg), даёт сборке собственный чистый `TEMP` (`.build-tmp`), вызывает electron-builder (только цель `portable`, без установщика), удаляет промежуточные файлы, оставляя в `desktop/dist` только `torplayer.exe`, и выставляет метку целостности Medium на `dist` (`icacls`). Сборка без упаковки для отладки: `npm --prefix desktop run dist:dir`.
 
 `torplayer.exe` не требует установки и не прописывает ярлыки/реестр. Внутрь упакованы helper (`resources/helper` вместе с `node_modules`), `ffmpeg.exe`/`ffprobe.exe` (`resources/ffmpeg/bin`) и сам Node-рантайм: Electron запускает helper в режиме `ELECTRON_RUN_AS_NODE`, отдельный Node.js на ПК не нужен. Exe не подписан сертификатом.
 
@@ -219,7 +220,7 @@ torplayer/
     scripts/
       build.cjs           сборка портативного torplayer.exe: патч, staging, electron-builder, чистка dist, метка Medium
       stage-resources.cjs helper + ffmpeg -> desktop/resources
-      patch-builder.cjs   исправление env-бага NSIS-шага и распаковки portable-стаба electron-builder 26.x
+      patch-builder.cjs   исправление env-бага NSIS-шага и распаковки portable-стаба electron-builder 26.x (стабильный путь для брандмауэра)
       make-icon.cjs       build/icon.ico из assets/icon-32.png (nearest-neighbour)
     test/                 node:test: playlist, playback, cli, store, updater
   helper/                 движок: WebTorrent, RAM-буфер, media server, remux/MSE, плеер

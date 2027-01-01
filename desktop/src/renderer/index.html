@@ -58,24 +58,10 @@
           <div class="pl-empty-title">Плейлист пуст</div>
           <div class="pl-empty-sub">Добавьте magnet-ссылки или .torrent файлы — они будут запускаться по очереди.</div>
         </div>
-        <div class="pl-toolbar">
-          <button id="plPlay" type="button" title="Запустить с выбранного элемента" disabled>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l11-7z" fill="currentColor"/></svg>
-          </button>
-          <button id="plUp" type="button" title="Переместить выше" disabled>↑</button>
-          <button id="plDown" type="button" title="Переместить ниже" disabled>↓</button>
-          <button id="plRemove" type="button" title="Удалить из плейлиста (Delete)" disabled>✕</button>
-          <span class="grow"></span>
-          <button id="plClear" type="button" title="Очистить плейлист" disabled>Очистить</button>
-        </div>
-        <div class="pl-add">
-          <input id="plMagnet" type="text" spellcheck="false" placeholder="magnet:?xt=urn:btih:…">
-          <button id="plAddMagnet" type="button" title="Добавить magnet в плейлист">+</button>
-          <button id="plAddTorrent" type="button" title="Добавить .torrent в плейлист">.torrent</button>
-        </div>
         <div class="pl-opts">
           <label class="chk"><input type="checkbox" id="optAutoNext"> Автопереход</label>
           <label class="num">через <input type="number" id="optDelay" min="0" max="30" step="1" value="5"> с</label>
+          <button id="plClear" type="button" title="Очистить плейлист" disabled>Очистить</button>
           <label class="chk chk-wide"><input type="checkbox" id="optAutoSkip"> Пропускать недоступные элементы</label>
         </div>
       </aside>

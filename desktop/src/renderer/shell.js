@@ -30,6 +30,7 @@ let fsIdleTimer = null
 let selectedId = null
 let searchQuery = ''
 let playlistSig = ''
+let dragPlaylistId = null
 let scrubbing = false
 let volDragging = false
 let pendingFileValue = null
@@ -408,12 +409,6 @@ function selectItem (id) {
   if (state) renderPlaylist(state)
 }
 
-async function moveSelected (dir) {
-  if (!selectedId) return
-  await api.playlistMove(selectedId, dir)
-  refresh()
-}
-
 async function removeSelected () {
   if (!selectedId) return
   const id = selectedId
@@ -432,8 +427,35 @@ function clearPlaylistArmed () {
 }
 
 // ---------------------------------------------------------------------------
-// Playlist rendering
+// Playlist rendering & drag reordering
 // ---------------------------------------------------------------------------
+
+function clearPlaylistDropMarks () {
+  for (const row of $('plList').querySelectorAll('.pl-row.drop-before, .pl-row.drop-after')) {
+    row.classList.remove('drop-before', 'drop-after')
+  }
+}
+
+function markPlaylistDropTarget (row, after) {
+  clearPlaylistDropMarks()
+  if (row) row.classList.add(after ? 'drop-after' : 'drop-before')
+}
+
+async function reorderPlaylistItem (draggedId, targetId, after) {
+  if (!state || !draggedId || !targetId || draggedId === targetId) return
+  const items = state.playlist.items
+  const from = items.findIndex(item => item.id === draggedId)
+  const target = items.findIndex(item => item.id === targetId)
+  if (from < 0 || target < 0) return
+  const finalIndex = after
+    ? target + 1 - (from < target ? 1 : 0)
+    : target - (from < target ? 1 : 0)
+  const delta = finalIndex - from
+  if (!delta) return
+  const res = await api.playlistMove(draggedId, delta)
+  if (!res.ok) showToast(res.error || 'Не удалось переместить элемент', 'error')
+  refresh()
+}
 
 function renderPlaylist (s) {
   const pl = s.playlist
@@ -459,6 +481,7 @@ function renderPlaylist (s) {
       const row = document.createElement('div')
       row.className = 'pl-row'
       row.dataset.id = item.id
+      row.draggable = true
       if (isActive) row.classList.add('playing')
       else if (isNext) row.classList.add('next')
       if (item.status === 'done') row.classList.add('done')
@@ -501,13 +524,6 @@ function renderPlaylist (s) {
     $('plEmpty').hidden = items.length > 0
   }
 
-  const selIndex = selectedId ? pl.items.findIndex(item => item.id === selectedId) : -1
-  const sel = selIndex >= 0 ? pl.items[selIndex] : null
-  $('plPlay').disabled = !sel
-  $('plUp').disabled = !sel || selIndex === 0
-  $('plDown').disabled = !sel || selIndex === pl.items.length - 1
-  $('plRemove').disabled = !sel
-  $('plRemove').title = 'Удалить из плейлиста (Delete)'
   $('plClear').disabled = pl.total === 0 && !s.playing
 
   const autoNext = $('optAutoNext')
@@ -912,27 +928,6 @@ async function magnetAdd () {
   refresh()
 }
 
-async function addMagnetFromPlaylist () {
-  const input = $('plMagnet')
-  const value = input.value.trim()
-  if (!value) {
-    input.focus()
-    return
-  }
-  const res = await api.addMagnet(value)
-  if (!res.ok) {
-    showToast(res.error || 'Не удалось добавить magnet', 'error')
-    return
-  }
-  if (res.duplicate) {
-    showToast(`Уже в плейлисте: ${res.name}`, 'info')
-  } else {
-    showToast(`Добавлено в плейлист: ${res.name} (всего: ${res.total})`, 'info')
-    input.value = ''
-  }
-  refresh()
-}
-
 function handleResult (res, action, extraErrors = []) {
   if (!res) {
     showToast('Приложение не ответило', 'error')
@@ -1218,11 +1213,74 @@ $('plSearch').addEventListener('input', () => {
   searchQuery = $('plSearch').value
   if (state) renderPlaylist(state)
 })
-$('plPlay').addEventListener('click', () => playSelected())
-$('plUp').addEventListener('click', () => { moveSelected(-1) })
-$('plDown').addEventListener('click', () => { moveSelected(1) })
-$('plRemove').addEventListener('click', () => { removeSelected() })
 $('plClear').addEventListener('click', () => clearPlaylistArmed())
+const plList = $('plList')
+plList.addEventListener('dragstart', (event) => {
+  const row = event.target instanceof Element ? event.target.closest('.pl-row') : null
+  if (!row) return
+  dragPlaylistId = row.dataset.id
+  row.classList.add('dragging')
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('text/plain', dragPlaylistId)
+  }
+})
+plList.addEventListener('dragover', (event) => {
+  if (!dragPlaylistId || !event.dataTransfer) return
+  const row = event.target instanceof Element ? event.target.closest('.pl-row') : null
+  if (row && row.dataset.id === dragPlaylistId) {
+    clearPlaylistDropMarks()
+    event.preventDefault()
+    return
+  }
+  let target = row
+  let after
+  if (target) {
+    const rect = target.getBoundingClientRect()
+    after = event.clientY > rect.top + rect.height / 2
+  } else {
+    const rows = plList.querySelectorAll('.pl-row:not(.dragging)')
+    target = rows[rows.length - 1] || null
+    after = true
+  }
+  if (!target) return
+  event.preventDefault()
+  event.dataTransfer.dropEffect = 'move'
+  markPlaylistDropTarget(target, after)
+})
+plList.addEventListener('dragleave', (event) => {
+  if (!dragPlaylistId) return
+  if (!event.relatedTarget || !plList.contains(event.relatedTarget)) clearPlaylistDropMarks()
+})
+plList.addEventListener('drop', (event) => {
+  if (!dragPlaylistId) return
+  event.preventDefault()
+  const hoverRow = event.target instanceof Element ? event.target.closest('.pl-row') : null
+  const draggedId = dragPlaylistId
+  if (hoverRow && hoverRow.dataset.id === draggedId) {
+    dragPlaylistId = null
+    clearPlaylistDropMarks()
+    return
+  }
+  let row = hoverRow
+  let after
+  if (row) {
+    const rect = row.getBoundingClientRect()
+    after = event.clientY > rect.top + rect.height / 2
+  } else {
+    const rows = plList.querySelectorAll('.pl-row:not(.dragging)')
+    row = rows[rows.length - 1] || null
+    after = true
+  }
+  dragPlaylistId = null
+  clearPlaylistDropMarks()
+  if (row) reorderPlaylistItem(draggedId, row.dataset.id, after)
+})
+plList.addEventListener('dragend', () => {
+  dragPlaylistId = null
+  clearPlaylistDropMarks()
+  for (const row of plList.querySelectorAll('.pl-row.dragging')) row.classList.remove('dragging')
+})
 $('plList').addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && selectedId) {
     event.preventDefault()
@@ -1245,14 +1303,6 @@ $('plList').addEventListener('keydown', (event) => {
     if (row) row.scrollIntoView({ block: 'nearest' })
   }
 })
-$('plAddMagnet').addEventListener('click', () => { addMagnetFromPlaylist() })
-$('plMagnet').addEventListener('keydown', (event) => {
-  if (event.key === 'Enter') {
-    event.preventDefault()
-    addMagnetFromPlaylist()
-  }
-})
-$('plAddTorrent').addEventListener('click', () => { pickTorrents('add') })
 $('optAutoNext').addEventListener('change', async () => {
   await api.playlistSettings({ autoNext: $('optAutoNext').checked })
   refresh()
@@ -1491,7 +1541,7 @@ window.addEventListener('keydown', (event) => {
       break
     case 'Delete':
     case 'Backspace':
-      if (selectedId && event.target !== $('plMagnet')) {
+      if (selectedId) {
         event.preventDefault()
         removeSelected()
       }

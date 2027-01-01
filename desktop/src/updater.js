@@ -4,9 +4,9 @@
  * Self-updater for the portable torplayer.exe.
  *
  * The portable build wraps the Electron app in an NSIS stub that extracts into
- * %TEMP%\...\app, sets PORTABLE_EXECUTABLE_FILE to the stub path and waits for
- * the app to exit. Updates are published as GitHub releases of the public
- * repository together with a latest.json:
+ * %LOCALAPPDATA%\TorPlayer\app, sets PORTABLE_EXECUTABLE_FILE to the stub path
+ * and waits for the app to exit. Updates are published as GitHub releases of
+ * the public repository together with a latest.json:
  *
  *   { version, tag, publishedAt, notes, asset, size, sha256, url }
  *
